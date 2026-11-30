@@ -1,0 +1,6 @@
+{
+  "type": "patch",
+  "comment": "Respect an explicit `--tag` for `beachball canary` instead of always using `canaryName` or `\"canary\"` as the dist-tag. The default still ignores the repo or package `tag` setting.",
+  "packageName": "beachball",
+  "email": "nik.pr2012@gmail.com"
+}
