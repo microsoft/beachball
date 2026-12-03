@@ -87,7 +87,9 @@ export function getCliOptions(programContext: ProgramContext): ParsedOptions['cl
   }
 
   if (cliOptions.command === 'canary') {
-    cliOptions.tag = cliOptions.canaryName || 'canary';
+    // An explicit --tag wins. The default is set as a CLI option so it still overrides
+    // repo and package `tag` settings meant for regular publishes (such as "latest").
+    cliOptions.tag ||= cliOptions.canaryName || 'canary';
   }
 
   for (const key of Object.keys(cliOptions) as (keyof CliOptions)[]) {
