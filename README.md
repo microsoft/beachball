@@ -16,12 +16,9 @@ A few other dependency-management-related tools are also hosted in this repo for
 
 AI agents can't use interactive prompts, so this skill walks them through generating a change file. See [AI integration docs](https://microsoft.github.io/beachball/concepts/ai-integration) for details.
 
-### [`proper-changelog`](./packages/proper-changelog)
-
-GitHub releases are useful in some ways, but they're horrible as changelogs if you need to look at changes across multiple versions or figure out when a specific change was introduced. This tool reads GitHub releases and generates a single markdown changelog.
-
 ### Packages
 
+- [`proper-changelog`](./packages/proper-changelog) - reads GitHub releases and generates a single markdown changelog for easy reading
 - [`p-graph`](./packages/p-graph) - promise graph used by beachball
 - [`@microsoft/esrp-npm-release`](./packages/esrp-npm-release) - for Microsoft teams using ESRP Release
 
@@ -31,6 +28,31 @@ GitHub releases are useful in some ways, but they're horrible as changelogs if y
 - [`microsoft/beachball/actions/install-beachball`](./actions/install-beachball) - install the correct version of beachball for a standalone "check change files" workflow
 - [`microsoft/beachball/actions/should-release`](./actions/should-release) - determines whether a release workflow run is needed based on presence of change files or other files
 
+### [Yarn plugins](./yarn-plugins)
+
+- [`yarn-plugin-engines`](./yarn-plugins/engines) - restore yarn v1 behavior of enforcing `engines.node` on install (based on repo-root `engines.node`)
+- [`yarn-plugin-npmrc`](./yarn-plugins/npmrc) - restore yarn v1 behavior of reading registry authentication settings from `.npmrc`
+
 ### [Renovate presets](./renovate)
 
-These Renovate presets (moved from [microsoft/m365-renovate-config](https://github.com/microsoft/m365-renovate-config)) predate some of Dependabot's expanded capabilities and are still used by some repos.
+These [Renovate](https://www.mend.io/renovate/) presets support Beachball change-file generation, related-package grouping, update scheduling, compatibility constraints, and custom GitHub Actions version tags.
+
+## Internal tooling and documentation
+
+- [`@microsoft/beachball-scripts`](./scripts) - shared build, lint, test, and bundling scripts and configuration
+- [`@microsoft/beachball-test-utilities`](./packages/test-utilities) - shared test helpers, including a local npm registry for integration tests
+- [Documentation site](./docs) - VuePress documentation for beachball, with a separate dependency install
+
+## Contributing
+
+This project welcomes contributions and suggestions. Most contributions require you to agree to a
+Contributor License Agreement (CLA) declaring that you have the right to, and actually do, grant us
+the rights to use your contribution. For details, visit https://cla.microsoft.com.
+
+When you submit a pull request, a CLA-bot will automatically determine whether you need to provide
+a CLA and decorate the PR appropriately (e.g., label, comment). Simply follow the instructions
+provided by the bot. You will only need to do this once across all repos using our CLA.
+
+This project has adopted the [Microsoft Open Source Code of Conduct](https://opensource.microsoft.com/codeofconduct/).
+For more information see the [Code of Conduct FAQ](https://opensource.microsoft.com/codeofconduct/faq/) or
+contact [opencode@microsoft.com](mailto:opencode@microsoft.com) with any additional questions or comments.

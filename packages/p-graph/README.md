@@ -1,6 +1,8 @@
 # p-graph
 
-Run a promise graph with concurrency control.
+Run synchronous or asynchronous tasks in dependency order, with optional concurrency limits and task priorities. Independent tasks can run in parallel, while dependent tasks wait for their prerequisites to complete.
+
+[`beachball`](https://www.npmjs.com/package/beachball) uses this library to coordinate package publishing, but it can be used independently for other dependency-driven workflows.
 
 ## Install
 
@@ -53,26 +55,28 @@ await new PGraph(simpleNodeMap, dependencies).run({
 });
 ```
 
-If a task fails, the graph will throw a `PGraphError` wrapping the original error(s). See `run()` comments for more details.
+If a task fails, the graph will throw a `PGraphError` wrapping the original error(s). See `run()` comments for more details about the error behavior in different cases.
 
 ### Concurrency
 
-There are some contexts where you may want to limit the number of functions running concurrently. One example would be to prevent overloading the CPU with too many parallel tasks. The `concurrency` argument to `run` will limit the number of functions that start running at a given time. If no `concurrency` option is set, the concurrency is not limited and tasks are run as soon as they are unblocked.
+The `concurrency` option to `run()` limits the number of tasks in progress at once, for example to avoid CPU overload. If no `concurrency` option is set, concurrency is unlimited and tasks run as soon as they are unblocked.
 
 ```js
-await pGraph(graph).run({ concurrency: 3 });
+await new PGraph(nodeMap, dependencies).run({ concurrency: 3 });
 ```
 
 ### Priority
 
-By default, all tasks are considered to be equally important, so they're equally likely to be picked to run once the tasks they depend on are complete. To control the ordering of tasks, use the `priority` option when defining a task node. Tasks will always execute in dependency order, but unblocked tasks with a higher priority will be favored over those with a lower priority.
+Without priorities, ready tasks are scheduled in FIFO order, starting with dependency-free tasks in their input order. To influence scheduling when concurrency is limited, set `priority` on task nodes (default: `0`). The scheduler favors ready tasks with higher cumulative priority: a node's own priority plus the highest positive cumulative priority of its dependents, if any. This also favors prerequisites of high-priority tasks. Dependencies always take precedence.
 
-```js
-const nodeMap: PGraphNodeRecord = {
+```ts
+const priorityNodes: PGraphNodeRecord = {
   highPri: { run: () => Promise.resolve(), priority: 10 },
   lowPri: { run: () => Promise.resolve(), priority: 1 },
-  unspecified: { run: () => Promise.resolve() } // treated as 0
-}
+  unspecified: { run: () => Promise.resolve() }, // treated as 0
+};
+
+await new PGraph(priorityNodes, []).run({ concurrency: 1 });
 ```
 
 ## Breaking changes in v2

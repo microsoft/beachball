@@ -12,6 +12,7 @@ target
 .claude/settings.local.json
 .copilot/.local
 packages/*/NOTICE.txt
+*.tmp.*
 
 # Allow action and yarn plugin dist files to be checked in
 !actions/*/dist/
