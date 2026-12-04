@@ -9,14 +9,14 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@vuepress/bundler-vite": "^2.0.0-rc.18",
-    "@vuepress/plugin-markdown-chart": "^2.0.0-rc.109",
-    "@vuepress/plugin-redirect": "^2.0.0-rc.131",
-    "@vuepress/plugin-search": "^2.0.0-rc.61",
-    "@vuepress/theme-default": "^2.0.0-rc",
+    "@vuepress/bundler-vite": "2.0.0-rc.32",
+    "@vuepress/plugin-markdown-chart": "2.0.0-rc.138",
+    "@vuepress/plugin-redirect": "2.0.0-rc.138",
+    "@vuepress/plugin-search": "2.0.0-rc.138",
+    "@vuepress/theme-default": "2.0.0-rc.138",
     "mermaid": "^12.0.0",
     "sass-embedded": "^1.81.0",
-    "vuepress": "^2.0.0-rc"
+    "vuepress": "2.0.0-rc.32"
   },
   "resolutions": {
     "@types/node@npm:*": "^22.0.0",
@@ -26,6 +26,9 @@
     "node-gyp": "ignore:"
   },
   "rationale": {
+    "devDependencies": {
+      "@vuepress/* and vuepress": "Keep matching prerelease versions until the site is migrated to the redesigned default theme"
+    },
     "resolutions": {
       "argparse/sprintf-js": "remove nested dep with security issue (gray-matter => js-yaml v3 => only uses argparse in unused CLI)",
       "lodash-es": "Unpin due to security issue"

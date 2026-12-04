@@ -191,7 +191,7 @@ THE SOFTWARE.
 
 ----
 
-@octokit/endpoint 11.0.5 - MIT
+@octokit/endpoint 11.0.6 - MIT
 https://github.com/octokit/endpoint.js
 
 Author: Gregor Martynus (https://github.com/gr2m)
@@ -220,7 +220,7 @@ THE SOFTWARE.
 
 ----
 
-@octokit/graphql 9.0.5 - MIT
+@octokit/graphql 9.0.6 - MIT
 https://github.com/octokit/graphql.js
 
 Author: Gregor Martynus (https://github.com/gr2m)
@@ -573,7 +573,7 @@ Apache License
 
 ----
 
-brace-expansion 5.0.13 - MIT
+brace-expansion 5.1.0 - MIT
 https://github.com/juliangruber/brace-expansion
 
 MIT License
