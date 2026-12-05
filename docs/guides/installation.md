@@ -4,7 +4,7 @@ tags:
 category: doc
 ---
 
-# Installation
+# Installation and setup
 
 ## CLI setup
 
@@ -25,7 +25,7 @@ This will install beachball v2. To use v3, follow the manual steps.
 ### Manual setup
 
 :::note
-While beachball v3 is in prerelease, you should get the latest version with `npm show beachball@next version` and then install a specific pinned version, instead of the latest version as shown below. See the [migration guide](./v3-migration) for more details.
+While beachball v3 is in prerelease, you should get the latest version with `npm show beachball@next version` and then install a specific pinned version, instead of the latest version as shown below. See the [migration guide](../upgrading-to-v3) for more details.
 :::
 
 To get started, install `beachball` as a `devDependency`:
@@ -65,11 +65,11 @@ You should also ensure that a [`repository`](https://docs.npmjs.com/cli/v9/confi
 
 ## Local development workflow
 
-After making and committing changes in a branch, run `npm run change` or `yarn change` to generate change files. See the [change files page](../concepts/change-files) for more details.
+After making and committing changes in a branch, run `npm run change` or `yarn change` to [generate change files](./change-files).
 
 ## CI integration
 
 There are two parts to CI integration with `beachball`:
 
-1. [Add a PR build step](../concepts/change-files#validating-change-files) to call `beachball check` to validate that change files are included.
-2. [Add a release build step](../concepts/ci-integration) to call `beachball publish` to publish to npm and push back to git.
+1. [Add a PR build step](./pr-validation) to call `beachball check` to validate that change files are included.
+2. [Add a release build step](./publishing) to call `beachball publish` to publish to npm and push back to git.

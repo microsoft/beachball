@@ -6,7 +6,7 @@ category: doc
 
 # AI integration
 
-Normally, Beachball uses an interactive CLI prompt for generating change files. Since this doesn't work for AI agents, we provide a **change file skill** that guides AI agents through creating change files. The skill should be used automatically when you ask to generate a change file.
+Normally, Beachball uses an interactive CLI prompt for [generating change files](./change-files). Since this doesn't work for AI agents, we provide a **change file skill** that guides AI agents through creating change files. The skill should be used automatically when you ask to generate a change file.
 
 ## Installation
 

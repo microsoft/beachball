@@ -60,7 +60,7 @@ export class BeachballHelp extends Help {
       extra +
       '\n\nMost options can also be specified in the beachball config ' +
       '(command line options override the config). ' +
-      'See https://microsoft.github.io/beachball/overview/configuration for more info.'
+      'See https://microsoft.github.io/beachball/reference/configuration for more info.'
     );
   }
 

@@ -1,4 +1,5 @@
 ---
+title: Large repo performance
 tags:
   - overview
 category: doc
@@ -20,7 +21,7 @@ module.exports = config;
 
 ## Specifying the remote branch
 
-If no `branch` option is specified, or it doesn't include a remote (recommended for GitHub due to forks), Beachball has to determine the correct remote for comparison using git operations and potentially `package.json` `"repository"`. You can reduce git operations by [providing certain settings](../overview/configuration#specifying-the-target-branch-and-remote). This most noticeably improves the perf of `beachball change` and `beachball check`.
+If no `branch` option is specified, or it doesn't include a remote (recommended for GitHub due to forks), Beachball has to determine the correct remote for comparison using git operations and potentially `package.json` `"repository"`. You can reduce git operations by [providing certain settings](../reference/configuration#specifying-the-target-branch-and-remote). This most noticeably improves the perf of `beachball change` and `beachball check`.
 
 ## Concurrency
 

@@ -5,11 +5,11 @@ tags:
 category: doc
 ---
 
-# CI integration
+# Publishing packages
 
 There are two parts to CI integration with `beachball`:
 
-1. [Add a PR build step](./change-files#validating-change-files) to call `beachball check` to validate that change files are included.
+1. [Add a PR build step](./pr-validation) to call `beachball check` to validate that change files are included with each PR.
 2. Add a release build step to call `beachball publish` to publish to npm and push back to git (this page).
 
 To automate the bumping of package versions based on change files, you'll need to configure your release workflow/pipeline so that `beachball publish` has write access to the git repo and npm registry. The exact steps will vary between CI systems, but general concepts as well as steps for some common setups are outlined below.
@@ -18,7 +18,7 @@ To automate the bumping of package versions based on change files, you'll need t
 
 > ⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
 
-Most [`beachball publish` options](../cli/publish#options) such as `--access` and `--registry` can be set in the [`beachball` config](../overview/configuration) if they don't interfere with other commands. As of v3, `commitMessage` can also be used to customize `--message` for publish. For example:
+Most [`beachball publish` options](../reference/cli/publish#options) such as `--access` and `--registry` can be set in the [`beachball` config](../reference/configuration) if they don't interfere with other commands. As of v3, `commitMessage` can also be used to customize `--message` for publish. For example:
 
 ```js
 /** @type {Partial<import('beachball').RepoOptions>} */
@@ -88,7 +88,7 @@ The [built-in `GITHUB_TOKEN`](https://docs.github.com/en/actions/security-guides
 - Traditional approach: use a [**fine-grained personal access token**](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token) (PAT) with write permissions for **only** the specific repo, and store it [as a secret](#storing-secrets).
   - The user creating the token must have admin access or permission to bypass branch protection rules.
   - Variant: create a fine-grained PAT with a "machine user" account. Create a new account with an alternate email or [subaddress](https://en.wikipedia.org/wiki/Email_address#Subaddressing) (`+` address), give it contributor permissions to only this repo, and give it permission to bypass rules.
-- New: use a **GitHub app installation token**. For this purpose, an "app" is essentially just an _identity with permissions_; you don't need to define any logic or endpoints. Create a GitHub app, install it in your repo, and give it permission to bypass policies, then use the [`beachball-auth-helper` CLI](./ci-integration/auth-helper) to create a token.
+- New: use a **GitHub app installation token**. For this purpose, an "app" is essentially just an _identity with permissions_; you don't need to define any logic or endpoints. Create a GitHub app, install it in your repo, and give it permission to bypass policies, then use the [`beachball-auth-helper` CLI](../reference/auth-helper) to create a token.
 
 After creating a GitHub token, it can be passed through to `beachball publish` via the `BEACHBALL_GIT_TOKEN` environment variable. For example:
 

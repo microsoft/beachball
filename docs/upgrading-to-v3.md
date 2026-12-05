@@ -4,15 +4,17 @@ tags:
 category: doc
 ---
 
-# V3 migration guide
+# Upgrading to v3
 
 This page describes how to migrate from beachball v2 to v3.
 
-## Overview and installation
+## Installation
 
 As of writing, beachball v3 is in alpha under the `next` tag. You can see the latest version via `npm show beachball@next version`.
 
 It's currently recommended to **pin a specific version**: the prerelease has some significant benefits (not easily backported) for secure publishing, and most of the true breaking changes have already been implemented, but there may still be some changes to dependent bumping behavior which may require further verification.
+
+## Overview of changes
 
 This release mainly focuses on:
 
@@ -20,6 +22,12 @@ This release mainly focuses on:
 - Fixing longstanding oddities (most of the option behavior changes)
 - Reducing dependency tree size (`yargs-parser => commander`, `execa => nano-spawn`, `minimatch => path.matchesGlob`)
 - Improving npm performance (planned) and reducing git history bloat (no `CHANGELOG.json` by default)
+
+### Current prerelease limitations
+
+[As detailed below](#registry-and-access-respect-npm-settings), `BEACHBALL_NPM_TOKEN` or `--token` authentication still requires an explicit `registry`.
+
+### Remaining planned changes
 
 The [remaining planned changes](https://github.com/microsoft/beachball/issues/1091) will likely focus on:
 
@@ -29,7 +37,7 @@ The [remaining planned changes](https://github.com/microsoft/beachball/issues/10
 
 ## Running the migrate command
 
-beachball v3 includes a `migrate` command that **checks your config and logs any updates needed** for v3:
+beachball v3 includes a [`migrate` command](./reference/cli/migrate) that **checks your config and logs any updates needed** for v3:
 
 ```bash
 beachball migrate
@@ -153,7 +161,7 @@ In v3, `shouldPublish: false` packages are full participants in all steps of the
 
 ### Config loading changes
 
-Beachball v3 replaces `cosmiconfig` with custom logic which supports [most previous config file names](../overview/configuration#repository-config) but **removes support for YAML config files**. TypeScript config files are now supported and will be [run natively in Node](https://nodejs.org/learn/typescript/run-natively).
+Beachball v3 replaces `cosmiconfig` with custom logic which supports [most previous config file names](./reference/configuration#repository-config) but **removes support for YAML config files**. TypeScript config files are now supported and will be [run natively in Node](https://nodejs.org/learn/typescript/run-natively).
 
 The config file is now **only** resolved at the project root. Support for searching up from the project root (into parent directories) has been removed.
 
@@ -166,14 +174,14 @@ The config file is now **only** resolved at the project root. Support for search
 
 ### New options
 
-- Support authenticating with a git token from [`BEACHBALL_GIT_TOKEN`](../concepts/ci-integration).
+- Support authenticating with a git token from [`BEACHBALL_GIT_TOKEN`](./guides/publishing).
 - Add `getGitTag` option, a function used to generate per-package git tags.
 - Add `commitMessage` option, a function used to generate the commit message for the `change` and `publish` commands (overridden by `--message` for `publish`).
 - Add `publishRoot` option to publish packages from a different directory, such as a build output directory.
 
 ### Add `beachball-auth-helper`
 
-[`beachball-auth-helper`](../concepts/ci-integration/auth-helper) is a second binary within the `beachball` package that provides authentication-related utilities for CI workflows:
+[`beachball-auth-helper`](./reference/auth-helper) is a second binary within the `beachball` package that provides authentication-related utilities for CI workflows:
 
 - `create-github-app-token`: Create a repository-scoped GitHub App installation token
 - `revoke-github-app-token`: Revoke a GitHub App installation token
@@ -185,7 +193,7 @@ The config file is now **only** resolved at the project root. Support for search
 
 ### Patches
 
-- In the change prompt, add a link to the [change type help page](../concepts/change-types).
+- In the change prompt, add a link to the [change type help page](./concepts/change-types).
 - Use `p-graph` v3 for both concurrent and non-concurrent publishing, and for generating graph layers when packing.
 - Replace `execa` with `nano-spawn`.
 - Use `--no-tags` option with `git fetch`.

@@ -6,7 +6,7 @@ category: doc
 
 # Change types
 
-When running [`beachball change`](../cli/change), you need to choose a **change type** that describes the impact of your changes. Beachball uses this to determine how to bump the package version.
+When running [`beachball change`](../reference/cli/change) to [generate change files](../guides/change-files), you need to choose a **change type** that describes the impact of your changes. Beachball uses this to determine how to bump the package version.
 
 The available types follow [semantic versioning](https://semver.org/) conventions.
 
@@ -36,7 +36,7 @@ Packages with a major version of 0 are considered unstable per the semver spec. 
 
 ## Disallowed change types
 
-Some repos or packages may restrict which change types are allowed using the [`disallowedChangeTypes`](../overview/configuration#options) config option. For example, `major` bumps are often disallowed to ensure coordination of major release efforts. Any disallowed options will be omitted from the interactive prompt, and a change file or `--type` argument that uses a disallowed type will cause an error.
+Some repos or packages may restrict which change types are allowed using the [`disallowedChangeTypes`](../reference/configuration#options) config option. For example, `major` bumps are often disallowed to ensure coordination of major release efforts. Any disallowed options will be omitted from the interactive prompt, and a change file or `--type` argument that uses a disallowed type will cause an error.
 
 ## Tips for reviewers
 

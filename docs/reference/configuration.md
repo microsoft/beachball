@@ -6,16 +6,11 @@ category: doc
 
 # Configuration
 
-For most uses you probably do not need any specific configuration on each package within your repository. But there are a few options to customize `beachball`'s behavior.
-
-There are two types of configurations:
-
-1. repository config
-2. package config
+Beachball works with default settings, but repository and package configuration let you customize its behavior.
 
 ## Repository config
 
-Most often, Beachball config is stored in `beachball.config.js`, but Beachball will check all the following locations under the project root directory (usually the repo root):
+Most often, Beachball config is stored in `beachball.config.js`, but Beachball will check for the following files under the **project root directory** (usually the repo root):
 
 - `"beachball"` key inside `package.json`
 - `beachball.config.[cm]?[jt]s`
@@ -23,7 +18,9 @@ Most often, Beachball config is stored in `beachball.config.js`, but Beachball w
 - `.beachballrc.[cm]?[jt]s`
 - any of the above (except `package.json`) under a `.config` directory
 
-> ⚠️ Beachball v3 changed the search order and removed support for YAML files and searching up from the project root to find the config file.
+:::warning
+Beachball v3 changed the search order and removed support for YAML files and searching up from the project root to find the config file. See the [migration guide](../upgrading-to-v3#config-loading-changes) for details.
+:::
 
 The `beachball.config.js` example below uses JSDoc type annotations to enable intellisense in some editors (these are optional).
 
@@ -38,37 +35,23 @@ const config = {
 module.exports = config;
 ```
 
-## Package config
+### Precedence
 
-Package-level configuration is currently only supported under the `beachball` key in `package.json`.
+Certain options may be overridden at [package level](#package-options) or [group level](../concepts/groups#version-groups), as well as by [CLI options](./cli/). Options use the following precedence, from highest to lowest:
 
-For example, suppose the repo config above is at `beachball.config.js` at the repo root, and there are these other files:
+1. Explicit command line options
+1. Version group-level override (only for supported options)
+1. Package-level override (only for supported options)
+1. The repository configuration
+1. Beachball defaults
 
-```
-packages/
-  foo/
-    package.json
-  bar/
-    package.json
-beachball.config.js
-package.json
-```
+Values are **not** recursively merged. Arrays such as `disallowedChangeTypes` replace lower-precedence arrays rather than extending them. Use `null` where supported to clear an inherited restriction, as in the package example above.
 
-To change the `disallowedChangeTypes` for package `foo`, you could add the following to `packages/foo/package.json`:
-
-```json
-{
-  "name": "foo",
-  "version": "1.0.0",
-  "beachball": {
-    "disallowedChangeTypes": null
-  }
-}
-```
+You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
 
 ## Options
 
-**For the latest full list of supported options, see the [`RepoOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts).**
+**For the latest full list of supported options, see the [`RepoOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts).** (For CLI options, see the [CLI reference](./cli/).)
 
 "Applies to" indicates where the settings can be specified: repo-level config or package-level config.
 
@@ -101,7 +84,7 @@ To change the `disallowedChangeTypes` for package `foo`, you could add the follo
 | `publish` | `boolean` | `true` | repo | Whether to publish to npm registry |
 | `publishRoot` | `string \| (({ packageRoot, options }) => string)` | | repo | Run `npm publish`/`pack` from this directory instead of the package root. This is for _advanced scenarios only_; the user is responsible for ensuring that the directory contains all appropriate contents (likely via a prepublish hook), including `package.json` reflecting version bumps. A string is resolved relative to each package root and must be relative. A function receives an object with the absolute package root and resolved beachball options, and may return a relative or absolute path. |
 | `push` | `boolean` | `true` | repo | Whether to push to the remote git branch |
-| `registry` | `string` | as configured for npm | npm registry to use (required if you've explicitly [configured authentication](../concepts/ci-integration#npm-authentication) for beachball) |
+| `registry` | `string` | as configured for npm | npm registry to use (required if you've explicitly [configured authentication](../guides/publishing#npm-authentication) for beachball) |
 | `retries` | `number` | `3` | repo | Number of retries for a package publish before failing |
 | `scope` | `string[]` | | repo | Only consider package paths matching these patterns ([see details](#scoping)) |
 | `shouldPublish` | `false \| undefined` | | package | In most cases you should use `private: true` in `package.json` instead. This option skips the `npm publish` (or `pack`) step for this package, but it's still bumped, tagged, and gets changelog entries. Does not work to force publishing. |
@@ -186,8 +169,13 @@ For safety as a fallback, it's still recommended to set `repository` in your rep
 
 #### How Beachball determines the branch and remote
 
-If `branch` isn't specified, the default branch name is the system default branch name (`main` or `master`).
+If `branch` is not specified, the resolver uses the selected remote's default branch when available, falling back to Git's `init.defaultBranch` or `master`.
 
-If `branch` doesn't include a remote (or isn't specified), Beachball will first look for a remote matching `package.json` `repository`. If that's not found, the fallback remote is `upstream` if defined, `origin` if defined, or the first defined remote.
+If `branch` doesn't include a remote name, Beachball looks for a configured git remote matching the root `package.json`'s `repository` field. (`repository` resolution is strict in v3: it will exit with an error if there's no matching remote.) Otherwise, the fallback is `upstream` if defined, `origin` if defined, or the first defined remote.
 
-All the fallback logic involves git operations, so especially in large repos, it's best to give Beachball a hint using one of the approaches specified above for efficiency.
+the git resolver chooses a default from the configured remotes. Set `repository` or an appropriate `branch` value rather than relying on this fallback in a multi-remote setup.
+
+All the fallback logic involves git operations, so especially in large repos, it's best to give Beachball a hint for efficiency:
+
+- For **GitHub repos** which accept contributions from **forks**, remember that not all contributors use the same remote names. So it's recommended to set `package.json` `repository`, and set `branch` in the Beachball config **without a remote name**.
+- For **Azure DevOps repos** where forking is not used, it's probably safe to include the remote name in the `branch` setting (e.g., `origin/main`).

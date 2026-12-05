@@ -6,7 +6,7 @@ the sunniest version bumping tool - see [`packages/beachball`](./packages/beachb
 
 The code for beachball v2 (`latest`) is in the `v2` branch. If you're making a PR with a non-breaking change, it should target the `v2` branch.
 
-Try it out with `beachball@next`, and see the [migration guide](./docs/overview/v3-migration.md) for more details.
+Try it out with `beachball@next`, and see the [migration guide](./docs/upgrading-to-v3.md) for more details.
 
 ## Other tools in this repo
 
@@ -14,7 +14,7 @@ A few other dependency-management-related tools are also hosted in this repo for
 
 ### [`beachball-change-file` skill](./skills/beachball-change-file/SKILL.md)
 
-AI agents can't use interactive prompts, so this skill walks them through generating a change file. See [AI integration docs](https://microsoft.github.io/beachball/concepts/ai-integration) for details.
+AI agents can't use interactive prompts, so this skill walks them through generating a change file. See [AI integration docs](https://microsoft.github.io/beachball/guides/ai-integration) for details.
 
 ### Packages
 
@@ -37,7 +37,7 @@ AI agents can't use interactive prompts, so this skill walks them through genera
 
 These [Renovate](https://www.mend.io/renovate/) presets support Beachball change-file generation, related-package grouping, update scheduling, compatibility constraints, and custom GitHub Actions version tags.
 
-## Internal tooling and documentation
+### Internal tooling and documentation
 
 - [`@microsoft/beachball-scripts`](./scripts) - shared build, lint, test, and bundling scripts and configuration
 - [`@microsoft/beachball-test-utilities`](./packages/test-utilities) - shared test helpers, including a local npm registry for integration tests

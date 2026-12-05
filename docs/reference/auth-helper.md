@@ -199,7 +199,7 @@ The `create-github-app-token` command uses a GitHub App as an **identity with pe
    - For teams at Microsoft, see [instructions to install the app](https://docs.opensource.microsoft.com/github/apps/approvals/#github-app-approval-process).
 1. Choose where to store the app's private key:
    - **Azure Key Vault** + `--key-id` (more secure): the private key is stored in the key vault and only used via `az keyvault key sign`. The key ID is passed to the CLI as `--key-id`. [Full instructions below](#azure-resource-setup).
-   - **CI secret** + `PRIVATE_KEY`: Store the PEM-encoded private key as a secret (use an [environment secret](../ci-integration#storing-secrets) for GitHub Actions to restrict access), and pass it to the CLI as `PRIVATE_KEY`.
+   - **CI secret** + `PRIVATE_KEY`: Store the PEM-encoded private key as a secret (use an [environment secret](../guides/publishing#storing-secrets) for GitHub Actions to restrict access), and pass it to the CLI as `PRIVATE_KEY`.
 
 ## Azure resource setup
 

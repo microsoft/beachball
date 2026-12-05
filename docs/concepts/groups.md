@@ -5,18 +5,18 @@ tags:
 category: doc
 ---
 
-# Groups
+# Version and changelog groups
 
 `beachball` supports different ways of grouping packages together or limiting the packages considered.
 
 - [**Version groups**](#version-groups) allow bumping packages together.
 - [**Grouped changelogs**](#grouped-changelogs) allow grouping changelog entries for multiple packages into a single file.
 
-You can also use [**scoping**](../overview/configuration#scoping) to limit which packages are considered, either for a specific operation or at all.
+You can also use [**scoping**](../reference/configuration#scoping) to limit which packages are considered, either for a specific operation or at all.
 
 ## Version groups
 
-By default, all packages in the repository are only bumped based on the changes specified in their own [change files](./change-files) (or if their in-repo dependencies are bumped and `bumpDeps` is enabled). Developers are expected to create change files specifying the bump type for each package as they go.
+By default, all packages in the repository are only bumped based on the changes specified in their own [change files](../guides/change-files) (or if their in-repo dependencies are bumped and `bumpDeps` is enabled). Developers are expected to create change files specifying the bump type for each package as they go.
 
 For cases where it's necessary to bump packages together, `beachball` also provides a concept of version groups. Whenever one package in a group is bumped, the versions of all packages in the group will be updated with the **same bump type**.
 
@@ -26,7 +26,7 @@ For cases where it's necessary to bump packages together, `beachball` also provi
 
 ### Configuring version groups
 
-Groups can be added to the [configuration file](../overview/configuration). See the [`VersionGroupOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangelogOptions.ts) for full details.
+Groups can be added to the [configuration file](../reference/configuration). See the [`VersionGroupOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangelogOptions.ts) for full details.
 
 <!-- prettier-ignore -->
 | Name | Type | Description |
@@ -53,7 +53,7 @@ Example:
 
 Note that if you want [grouped changelogs](#grouped-changelogs) for your version groups, this must be configured separately as explained below.
 
-If you only want to publish or record changes for certain packages, you should use [scoping](../overview/configuration#scoping) instead.
+If you only want to publish or record changes for certain packages, you should use [scoping](../reference/configuration#scoping) instead.
 
 ## Grouped changelogs
 
@@ -102,4 +102,4 @@ Tue, 19 Nov 2024 08:03:08 GMT
   - bar change (example@example.com)
 ```
 
-[1]: ../overview/configuration#glob-matching
+[1]: ../reference/configuration#glob-matching

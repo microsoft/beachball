@@ -64,7 +64,7 @@ Run all of: `yarn build`, `yarn test`, and `yarn lint`. Prettier runs automatica
 
 ### Required before creating a PR
 
-- Use the `/beachball-change-file` skill to generate a Beachball change file if needed. Sometimes it's not needed, but verify by running `yarn checkchange` (CI also runs this).
+- Use the `/beachball-change-file` skill to generate a Beachball change file if needed.
 - Check whether documentation site or CLI help text updates are needed.
 
 ## Repo layout
@@ -79,7 +79,6 @@ Run all of: `yarn build`, `yarn test`, and `yarn lint`. Prettier runs automatica
 - `renovate/` - Renovate presets migrated from `m365-renovate-config`; scripts under `renovate/scripts`; presets under `renovate/presets`; auto-updated readme
 - `docs/` — Vuepress documentation site with its own separate Yarn install.
 - `change/` — pending Beachball change files (JSON).
-- Root config: [beachball.config.js](./beachball.config.js), [lage.config.js](./lage.config.js), [syncpack.config.js](./syncpack.config.js), [.prettierrc.json5](./.prettierrc.json5), [.yarnrc.yml](./.yarnrc.yml). Per-package: `tsconfig.json`, `jest.config.js`, `eslint.config.*`.
 
 ### `beachball` package architecture (paths under `packages/beachball`)
 
@@ -99,7 +98,7 @@ Run all of: `yarn build`, `yarn test`, and `yarn lint`. Prettier runs automatica
 ## Coding standards
 
 - **No global state:** `process.cwd()`, `process.chdir()`, and `process.exit()` are banned via ESLint. Pass an explicit `cwd`. `process.exit()` may only be used in `cli.ts`.
-- **Imports:** use `import "fs/promises"` directly (not `fs.promises`) to enable Jest mocking. Use `import type` for type-only imports (enforced).
+- **Imports:** use `import "fs/promises"` directly (not `fs.promises`) to enable Jest mocking.
 - **Naming:** camelCase or PascalCase; unused parameters prefixed with `_`.
 - **Style:** Prettier — single quotes, 120 char width, ES5 trailing commas.
 - **Markdown:** use sentence case for headings. NEVER manually wrap lines in `.md` files (except within code blocks).
@@ -127,10 +126,6 @@ To edit/validate:
 
 You must update the doc site when adding a new option or command.
 
-## CI checks (must pass before merge)
+## PR checks (must pass before merge)
 
-Defined in [.github/workflows/pr.yml](.github/workflows/pr.yml). Replicate locally with the commands above.
-
-- **build job** (ubuntu + windows, node 22/npm 10 and node 24/npm 11): `yarn --immutable`, `yarn build --verbose`, `yarn checkchange --verbose`, `yarn format:check` and `yarn lint --verbose` (ubuntu/node22 only), `yarn test --verbose`, plus extra Windows-bash tests.
-- **actions job:** builds, then runs `check-for-modified-files` — if action `dist/` changed, run `yarn build` and commit the updated `dist` files.
-- **docs job:** `cd docs && yarn --immutable && yarn docs:build`.
+Defined in [.github/workflows/pr.yml](.github/workflows/pr.yml). Replicate locally with the commands above. DO NOT list any of these commands as "validation" in PR descriptions since they'll run automatically.

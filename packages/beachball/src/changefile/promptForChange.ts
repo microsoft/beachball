@@ -54,7 +54,7 @@ export async function promptForChange(params: {
       lines.push(
         '',
         'For AI agents, you can ask the user to add the "beachball-change-file" skill ' +
-          '(see https://microsoft.github.io/beachball/concepts/ai-integration) ' +
+          '(see https://microsoft.github.io/beachball/guides/ai-integration) ' +
           'for better manual instructions about creating change files.'
       );
     }
