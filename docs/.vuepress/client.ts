@@ -2,11 +2,14 @@ import { defineMermaidConfig } from '@vuepress/plugin-markdown-chart/client';
 import { defineClientConfig } from 'vuepress/client';
 
 import VersionBanner from './components/VersionBanner.vue';
+import VersionNav from './components/VersionNav.vue';
 import Layout from './layouts/Layout.vue';
+import './styles/index.scss';
 
 export default defineClientConfig({
   enhance({ app }) {
     app.component('VersionBanner', VersionBanner);
+    app.component('VersionNav', VersionNav);
   },
   layouts: {
     Layout,
