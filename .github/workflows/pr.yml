@@ -22,13 +22,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # node 22/npm 10 on ubuntu and windows
-          - os: ubuntu-latest
-            npm: 10
-            node: 22
-          - os: windows-latest
-            npm: 10
-            node: 22
           # node 24/npm 11 on ubuntu and windows
           - os: ubuntu-latest
             npm: 11
@@ -36,6 +29,13 @@ jobs:
           - os: windows-latest
             npm: 11
             node: 24
+          # node 26/npm 12 on ubuntu and windows
+          - os: ubuntu-latest
+            npm: 12
+            node: 26
+          - os: windows-latest
+            npm: 12
+            node: 26
 
     name: build (${{ matrix.os }}, node ${{ matrix.node }}, npm ${{ matrix.npm }})
 
@@ -65,10 +65,10 @@ jobs:
       - run: yarn checkchange --verbose
 
       - run: yarn format:check
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
 
       - run: yarn lint --verbose
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
 
       - run: yarn test --verbose
         id: test

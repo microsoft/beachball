@@ -6,7 +6,7 @@ Trust these instructions. Only search the codebase if information here is incomp
 
 Beachball is a CLI tool for automating semantic version bumping, changelog generation, and npm publishing in monorepos and single-package repos. This repo is a **Yarn 4 monorepo** of ~2,000 files. The main deliverable is the `beachball` npm package.
 
-- **Runtime:** Node.js `>=22.23.4` (repo developed on Node 22; CI also runs Node 24). TypeScript files can be run directly with `node` (no extra flags).
+- **Runtime:** Node.js `^24.11.0 || >=26.13.0` (repo developed on Node 24; CI also runs Node 26). TypeScript files can be run directly with `node` (no extra flags).
 - **Language:** TypeScript `~6.0`. The `beachball` and `p-graph` package output is CommonJS (other packages use ESM).
 - **Package manager:** Yarn 4 (Berry), `nodeLinker: node-modules`. Some dependency versions are shared via Yarn catalogs (`catalogs` in [.yarnrc.yml](./.yarnrc.yml)). Never use `npm install`.
 - **Task runner:** [lage](https://microsoft.github.io/lage/) orchestrates `build`, `test`, `lint` across workspaces (config: [lage.config.js](./lage.config.js)).
@@ -131,6 +131,6 @@ You must update the doc site when adding a new option or command.
 
 Defined in [.github/workflows/pr.yml](.github/workflows/pr.yml). Replicate locally with the commands above.
 
-- **build job** (ubuntu + windows, node 22/npm 10 and node 24/npm 11): `yarn --immutable`, `yarn build --verbose`, `yarn checkchange --verbose`, `yarn format:check` and `yarn lint --verbose` (ubuntu/node22 only), `yarn test --verbose`, plus extra Windows-bash tests.
+- **build job** (ubuntu + windows, node 24/npm 11 and node 26/npm 12): `yarn --immutable`, `yarn build --verbose`, `yarn checkchange --verbose`, `yarn format:check` and `yarn lint --verbose` (ubuntu/node24 only), `yarn test --verbose`, plus extra Windows-bash tests.
 - **actions job:** builds, then runs `check-for-modified-files` — if action `dist/` changed, run `yarn build` and commit the updated `dist` files.
 - **docs job:** `cd docs && yarn --immutable && yarn docs:build`.
