@@ -22,6 +22,9 @@ jest.mock('../../changelog/writeChangelog');
 jest.mock('../../bump/updateLockFile');
 
 const mockFs = _fs as jest.Mocked<typeof _fs>;
+const mockReadFileSync = jest.mocked<(filePath: _fs.PathOrFileDescriptor, encoding: BufferEncoding) => string>(
+  _fs.readFileSync
+);
 const mockWriteJson = _writeJson as jest.MockedFunction<typeof _writeJson>;
 const mockUpdateLockFile = _updateLockFile as jest.MockedFunction<typeof _updateLockFile>;
 
@@ -107,14 +110,14 @@ describe('performBump', () => {
     mockFs.existsSync.mockImplementation(filePath => String(filePath).endsWith('package.json'));
 
     // Mock readFileSync to return package.json based on packageInfos
-    mockFs.readFileSync.mockImplementation((filePath => {
-      filePath = String(filePath);
-      if (!filePath.endsWith('package.json')) {
-        throw new Error(`readFileSync not mocked for ${filePath}`);
+    mockReadFileSync.mockImplementation(filePath => {
+      const filePathString = String(filePath);
+      if (!filePathString.endsWith('package.json')) {
+        throw new Error(`readFileSync not mocked for ${filePathString}`);
       }
-      const packageJson = packageJsonFor(path.basename(path.dirname(filePath)));
+      const packageJson = packageJsonFor(path.basename(path.dirname(filePathString)));
       return JSON.stringify(packageJson);
-    }) as typeof _fs.readFileSync);
+    });
   });
 
   afterEach(() => {

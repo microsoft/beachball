@@ -57,9 +57,9 @@ Otherwise, the command will list specific config updates that are needed. The co
 
 Many of the config-related changes below are detected by `beachball migrate` or automatic validation.
 
-### Require Node.js 22
+### Require Node.js 24
 
-beachball v3 requires **Node.js 22.23.4** or newer, and its published output uses ES2024 syntax. This also allows support for [TypeScript or ESM config files](#config-loading-changes).
+beachball v3 requires **Node.js 24.11.0+ (24.x) or 26.13.0+**, and its published output uses ES2025 syntax. This also allows support for [TypeScript or ESM config files](#config-loading-changes).
 
 ### CLI option parsing changes
 

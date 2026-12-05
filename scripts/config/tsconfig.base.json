@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
-    // compatible with node 22
-    "target": "ES2024",
+    // compatible with node 24
+    "target": "ES2025",
     // Use CJS output for now
     "module": "node20",
     "moduleResolution": "node16",
@@ -13,7 +13,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noUnusedLocals": true,
-    "lib": ["ES2024"],
+    "lib": ["ES2025"],
     "types": ["node"]
   }
 }
