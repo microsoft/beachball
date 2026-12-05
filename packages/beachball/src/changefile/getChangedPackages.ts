@@ -54,6 +54,7 @@ export function getChangedPackages(
     verboseLog('--all option was provided, so including all packages that are in scope (regardless of changes)');
     changedPackages = new Set(
       Object.values(packageInfos)
+        .values()
         .filter(pkg => {
           const { isIncluded, reason } = isPackageIncluded(pkg, scopedPackages);
           // eslint-disable-next-line @typescript-eslint/no-unused-expressions

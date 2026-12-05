@@ -92,7 +92,7 @@ describe('postbumpHook', () => {
     const packagePath = path.resolve('/repo/actions/should-release');
     postbumpHook(packagePath, '@microsoft/beachball-action-should-release', '2.0.0');
 
-    expect(readFileSync).toHaveBeenCalledWith(path.join(packagePath, 'README.md'), 'utf8');
+    expect(readFileSync.mock.calls).toEqual([[path.join(packagePath, 'README.md'), 'utf8']]);
     expect(writeFileSync).toHaveBeenCalledWith(
       path.join(packagePath, 'README.md'),
       [
@@ -137,7 +137,7 @@ describe('postbumpHook', () => {
     const packagePath = path.resolve('/repo/yarn-plugins/npmrc');
     postbumpHook(packagePath, '@microsoft/beachball-yarn-plugin-npmrc', '0.4.2');
 
-    expect(readFileSync).toHaveBeenCalledWith(path.join(packagePath, 'README.md'), 'utf8');
+    expect(readFileSync.mock.calls).toEqual([[path.join(packagePath, 'README.md'), 'utf8']]);
     expect(writeFileSync).toHaveBeenCalledWith(
       path.join(packagePath, 'README.md'),
       '# yarn-plugin-npmrc\n' +

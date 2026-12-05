@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { initMockLogs, removeTempDir, tmpdir, writeJson } from '@microsoft/beachball-test-utilities';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { _mockNpmPublish, getMockNpmPackName, initNpmMock } from '../../__fixtures__/mockNpm';
 import { MockSubprocessError } from '../../__fixtures__/mockSpawnResult';
 import { makePackageInfos } from '../../__fixtures__/packageInfos';
@@ -270,7 +271,7 @@ describe('publishToRegistry', () => {
 
       npmMock.setCommandOverride('publish', async (registryData, args, opts) => {
         currentConcurrency++;
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await setTimeoutPromise(50);
         const result = await _mockNpmPublish(registryData, args, opts);
         maxConcurrency = Math.max(maxConcurrency, currentConcurrency);
         currentConcurrency--;
@@ -301,7 +302,7 @@ describe('publishToRegistry', () => {
 
       const postpublish = async (_packagePath: string, name: string) => {
         currentConcurrency++;
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await setTimeoutPromise(50);
         hookNames.push(name);
         maxConcurrency = Math.max(maxConcurrency, currentConcurrency);
         currentConcurrency--;
@@ -330,7 +331,7 @@ describe('publishToRegistry', () => {
           return new MockSubprocessError({ output: 'oh no' });
         }
         // Use a small delay to verify that the started tasks are awaited even if others fail
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await setTimeoutPromise(20);
         return _mockNpmPublish(registryData, args, opts);
       });
 
