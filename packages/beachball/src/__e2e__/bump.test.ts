@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { initMockLogs } from '@microsoft/beachball-test-utilities';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { catalogsToYaml, getPackageInfo, type Catalogs } from 'workspace-tools';
 import { generateChangeFiles, getChangeFiles } from '../__fixtures__/changeFiles';
 import { readChangelogJson, readChangelogMd } from '../__fixtures__/changelog';
@@ -555,7 +556,7 @@ describe('bump command', () => {
           // "prebump" receives the bumped version, but is called before writing to disk
           expect(version).toBe('1.1.0');
 
-          await new Promise(resolve => setTimeout(resolve, 0)); // simulate async work
+          await setTimeoutPromise(0); // simulate async work
           expect(getPackageInfo(packagePath)?.version).toBe('1.0.0'); // not bumped on disk yet
         }),
         postbump: jest.fn<NonNullable<HooksOptions['postbump']>>(async (packagePath, name, version) => {
@@ -563,7 +564,7 @@ describe('bump command', () => {
           expect(name).toBe('pkg-1');
           expect(version).toBe('1.1.0');
 
-          await new Promise(resolve => setTimeout(resolve, 0)); // simulate async work
+          await setTimeoutPromise(0); // simulate async work
           expect(getPackageInfo(packagePath)?.version).toBe('1.1.0'); // bumped on disk
         }),
       },

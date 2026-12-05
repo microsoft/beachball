@@ -1,4 +1,5 @@
 import { RestError } from '@azure/storage-blob';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { ReleaseError } from './ReleaseError.ts';
 import type { Logger } from './Logger.ts';
 
@@ -54,7 +55,7 @@ export async function retryReleaseError<T>(
         `${getAttemptDescription(`attempt ${attempt} of ${maxAttempts}`)} failed; retrying in ${delay}ms:`,
         error
       );
-      await new Promise(resolve => setTimeout(resolve, delay));
+      await setTimeoutPromise(delay);
       attempt++;
     }
   }

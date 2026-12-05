@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { expectError } from '@microsoft/beachball-test-utilities';
-import { getReleaseDetails, getReleaseStatus, submitRelease } from '../esrpApi/releaseHttp.ts';
 import type { ReleaseRequestMessage } from '../types/api.ts';
 import { ReleaseError } from '../utils/ReleaseError.ts';
+
+jest.unstable_mockModule('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
+const { getReleaseDetails, getReleaseStatus, submitRelease } = await import('../esrpApi/releaseHttp.ts');
 
 describe('releaseHttp', () => {
   let fetchMock: jest.Mock<typeof fetch>;
