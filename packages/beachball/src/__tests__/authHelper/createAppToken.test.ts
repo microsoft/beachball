@@ -13,6 +13,10 @@ import {
   mockToken,
 } from './authTestHelpers';
 
+jest.mock('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
 jest.mock('../../authHelper/signWithAzureCli', () => ({
   signWithAzureCli: () => Promise.resolve('mock-signature-base64url'),
 }));

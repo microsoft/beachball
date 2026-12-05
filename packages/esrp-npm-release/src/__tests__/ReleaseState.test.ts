@@ -9,7 +9,12 @@ import {
 } from '../__fixtures__/mockAzure.ts';
 import { MockLogger } from '../__fixtures__/MockLogger.ts';
 import { ReleaseError } from '../utils/ReleaseError.ts';
-import { ReleaseState } from '../utils/ReleaseState.ts';
+
+jest.unstable_mockModule('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
+const { ReleaseState } = await import('../utils/ReleaseState.ts');
 
 describe('ReleaseState', () => {
   afterEach(() => {

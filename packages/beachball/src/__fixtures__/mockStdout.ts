@@ -1,5 +1,5 @@
 import stream from 'node:stream';
-import stripAnsi from 'strip-ansi';
+import { stripVTControlCharacters } from 'node:util';
 
 /**
  * prompts uses a different set of figures on Windows terminals vs. other platforms for compatibility.
@@ -50,7 +50,7 @@ export class MockStdout extends stream.Writable {
 
   public _write(chunk: unknown, encoding: string, callback: (error?: Error | null) => void): void {
     // Trim each line so that if it's used in a snapshot, there won't be trailing whitespace issues
-    let text = stripAnsi(String(chunk))
+    let text = stripVTControlCharacters(String(chunk))
       .split('\n')
       .map(line => line.trimEnd())
       .join('\n')

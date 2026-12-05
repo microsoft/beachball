@@ -103,9 +103,8 @@ export class FunctionScheduler {
     const { name, duration } = definition;
     this.#callRecords.push({ name, state: 'start' });
 
-    const promise = new Promise<void>(resolve => {
-      this.#currentlyRunningFunctions.push({ name, ticksRemaining: duration ?? 1, resolve });
-    });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.#currentlyRunningFunctions.push({ name, ticksRemaining: duration ?? 1, resolve });
 
     this.#ensureTickScheduled();
 
