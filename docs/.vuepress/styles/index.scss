@@ -4,18 +4,18 @@
   --content-width: 900px;
 
   // link text
-  --vp-c-accent: #a17d08;
+  --vp-c-brand: #a17d08;
   // homepage action
-  --vp-c-accent-bg: #cb9f0c;
+  --vp-c-brand-bg: #cb9f0c;
   // homepage action hover
-  --vp-c-accent-hover: #eab60b;
+  --vp-c-brand-hover: #eab60b;
 
   --graph-node-bg: #fff5cc;
 }
 
 [data-theme='dark'] {
-  --vp-c-accent: #ffd700;
-  --vp-c-accent-bg: #ffd700;
+  --vp-c-brand: #ffd700;
+  --vp-c-brand-bg: #ffd700;
   --graph-node-bg: color-mix(in srgb, var(--vp-c-accent) 12%, var(--vp-c-bg));
 
   // fix mermaid colors in dark mode
@@ -36,7 +36,7 @@ p a code {
 
 .version-banner a,
 .vp-sidebar a:hover,
-.vp-hero-action-button:hover {
+.vp-home-hero .vp-button:hover {
   // make sidebar and action links more obvious
   text-decoration: underline;
 }

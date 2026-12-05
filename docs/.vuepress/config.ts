@@ -3,8 +3,9 @@ import { markdownChartPlugin } from '@vuepress/plugin-markdown-chart';
 import { redirectPlugin } from '@vuepress/plugin-redirect';
 import { searchPlugin } from '@vuepress/plugin-search';
 import { defaultTheme } from '@vuepress/theme-default';
-import path from 'node:path';
 import { defineUserConfig } from 'vuepress';
+
+const pages = (...links: string[]) => links.map(link => ({ link }));
 
 export default defineUserConfig({
   title: 'beachball',
@@ -12,6 +13,10 @@ export default defineUserConfig({
   base: '/beachball/',
   bundler: viteBundler({
     viteOptions: {
+      ssr: {
+        // The theme helper imports VuePress-generated @temp modules that Node cannot resolve directly.
+        noExternal: ['@vuepress/theme-helper'],
+      },
       optimizeDeps: {
         include: ['mermaid'],
       },
@@ -19,27 +24,16 @@ export default defineUserConfig({
   }),
   theme: defaultTheme({
     contributors: false, // don't show contributors on each page
-    navbar: [
-      {
-        text: 'Versions',
-        children: [
-          { text: 'v3 prerelease', link: '/' },
-          { text: 'v2 stable', link: '/v2/' },
-        ],
-      },
-      { text: 'GitHub', link: 'https://github.com/microsoft/beachball' },
-    ],
+    nav: [{ component: 'VersionNav' }, { component: 'VersionNav', props: { github: true } }],
     sidebar: {
       '/v2/': [
         {
           text: 'Overview',
-          collapsible: false,
-          children: ['/v2/overview/getting-started', '/v2/overview/installation', '/v2/overview/configuration'],
+          items: pages('/v2/overview/getting-started', '/v2/overview/installation', '/v2/overview/configuration'),
         },
         {
           text: 'Concepts',
-          collapsible: false,
-          children: [
+          items: pages(
             '/v2/concepts/bump-algorithm',
             '/v2/concepts/change-files',
             '/v2/concepts/change-types',
@@ -47,12 +41,11 @@ export default defineUserConfig({
             '/v2/concepts/ci-integration',
             '/v2/concepts/ai-integration',
             '/v2/concepts/large-repos',
-          ],
+          ),
         },
         {
           text: 'CLI commands',
-          collapsible: false,
-          children: [
+          items: pages(
             '/v2/cli/options',
             '/v2/cli/bump',
             '/v2/cli/change',
@@ -60,42 +53,35 @@ export default defineUserConfig({
             '/v2/cli/config',
             '/v2/cli/publish',
             '/v2/cli/sync',
-          ],
+          ),
         },
       ],
       '/': [
         {
           text: 'Overview',
-          collapsible: false,
-          children: [
+          items: pages(
             '/overview/getting-started',
             '/overview/installation',
             '/overview/configuration',
             '/overview/v3-migration',
-          ],
+          ),
         },
         {
           text: 'Concepts',
-          collapsible: false,
-          children: [
-            '/concepts/bump-algorithm',
-            '/concepts/change-files',
-            '/concepts/change-types',
-            '/concepts/groups',
+          items: [
+            ...pages('/concepts/bump-algorithm', '/concepts/change-files', '/concepts/change-types', '/concepts/groups'),
             {
               text: 'CI integration',
               link: '/concepts/ci-integration',
-              collapsible: true,
-              children: ['/concepts/ci-integration/auth-helper'],
+              collapsed: false,
+              items: pages('/concepts/ci-integration/auth-helper'),
             },
-            '/concepts/ai-integration',
-            '/concepts/large-repos',
+            ...pages('/concepts/ai-integration', '/concepts/large-repos'),
           ],
         },
         {
           text: 'CLI commands',
-          collapsible: false,
-          children: [
+          items: pages(
             '/cli/options',
             '/cli/bump',
             '/cli/change',
@@ -104,7 +90,7 @@ export default defineUserConfig({
             '/cli/migrate',
             '/cli/publish',
             '/cli/sync',
-          ],
+          ),
         },
       ],
     },
@@ -118,9 +104,6 @@ export default defineUserConfig({
           '/cli/migrate.html',
           '/concepts/ci-integration/auth-helper.html',
         ],
-      },
-      alias: {
-        '@theme/useNavbarConfig': path.resolve(import.meta.dirname, 'composables/useNavbarConfig.ts'),
       },
     },
     markdownChartPlugin({

@@ -1,5 +1,5 @@
 ---
-home: true
+type: home
 # heroImage: /hero.png
 heroText: The Sunniest Semantic Version Bumper
 tagline: Makes automating npm publishing a breeze
