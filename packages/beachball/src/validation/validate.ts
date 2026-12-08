@@ -213,7 +213,7 @@ export function validate(parsedOptions: ParsedOptions, validateOptions: Validate
 
     if (isChangeNeeded && !allowMissingChangeFiles) {
       logValidationError('Change files are needed!');
-      console.log(options.changehint);
+      console.error(options.changehint);
       throw new BeachballError('Validation failed: change files are needed', { alreadyLogged: true });
     }
 
