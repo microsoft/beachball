@@ -6,11 +6,9 @@ category: doc
 
 # `bump`
 
-Bump versions, generate changelogs, and clean up change files locally. This command does **not** publish to npm or commit/push to git.
+Bump versions and in-repo dependency ranges, generate changelogs, and clean up change files locally. This command does **not** publish to npm or commit/push to git.
 
-This is the same logic that is used by the `publish` command, so you can use this command as a local dry run to see what changes would be made.
-
-Since this affects files locally only, it's up to you to synchronize the package versions in the remote git repo as well as the npm registry after running this command. (Or if you were using it for testing, simply revert the local changes and run `beachball publish`.)
+This is the same logic that is used by the `publish` command, so you can use this command as a local dry run to see what changes would be made (then revert to the previous committed state). It can also be used for advanced workflows that split version bumps and publishing, or to recover from a publish run that failed to push to git.
 
 ```bash
 $ beachball bump

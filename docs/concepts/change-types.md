@@ -34,6 +34,16 @@ Packages with a major version of 0 are considered unstable per the semver spec. 
 | `minor` | Breaking changes                               | 0.1.0 → 0.2.0 |
 | `none`  | Changes that don't affect consumers at all     | no bump       |
 
+### Ignoring files and packages
+
+Beachball will always ignore packages with `private: true` in `package.json`.
+
+To ignore changes in specific files (such as tests) which will **never** impact consumers of the package, use the `ignorePatterns` [configuration option](../reference/configuration.md).
+
+To limit which packages are considered for changes, use the `scope` configuration option or CLI option.
+
+The change type `'none'` should be used for the special case where a file that's not ignored has a change, but that change doesn't impact consumers: for example, updating a non-doc comment or disabling a lint rule.
+
 ## Disallowed change types
 
 Some repos or packages may restrict which change types are allowed using the [`disallowedChangeTypes`](../reference/configuration#options) config option. For example, `major` bumps are often disallowed to ensure coordination of major release efforts. Any disallowed options will be omitted from the interactive prompt, and a change file or `--type` argument that uses a disallowed type will cause an error.

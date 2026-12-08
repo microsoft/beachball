@@ -8,6 +8,8 @@ category: doc
 
 The `beachball` package provides a `beachball-auth-helper` CLI with authentication-related utilities for CI workflows.
 
+For GitHub App authentication, register and install the app, choose where to store its signing key, and create a short-lived token in each release job. The token authorizes git operations; configure [npm authentication](../guides/publishing#npm-authentication) separately.
+
 ## Prerequisites
 
 - Node 22.23.4 or later
@@ -185,9 +187,11 @@ steps:
 
 ## GitHub App setup
 
-The `create-github-app-token` command uses a GitHub App as an **identity with permissions** (similar to an Azure managed identity or service principal); the app doesn't need any logic. Set up an app in your repository as follows:
+The `create-github-app-token` command uses a GitHub App as an **identity with permissions** (similar to an Azure managed identity or service principal); the app doesn't need any logic or endpoints.
 
-1. [Create a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with the relevant permissions (no logic or endpoints needed).
+Set up an app in your repository as follows:
+
+1. [Create a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with only the permissions needed for the release (typically _Contents_ write permission).
    - For teams at Microsoft, see [instructions to transfer the app](https://docs.opensource.microsoft.com/github/apps/approvals/#github-apps-to-address-reduced-pat-lifetimes).
 1. Navigate to the app settings page:
    - **Org-owned app:** GitHub → your org → Settings → Developer settings → GitHub Apps → your app → Edit.
@@ -198,18 +202,20 @@ The `create-github-app-token` command uses a GitHub App as an **identity with pe
 1. In your GitHub repo, install the app and give it permission to bypass any relevant branch policies.
    - For teams at Microsoft, see [instructions to install the app](https://docs.opensource.microsoft.com/github/apps/approvals/#github-app-approval-process).
 1. Choose where to store the app's private key:
-   - **Azure Key Vault** + `--key-id` (more secure): the private key is stored in the key vault and only used via `az keyvault key sign`. The key ID is passed to the CLI as `--key-id`. [Full instructions below](#azure-resource-setup).
-   - **CI secret** + `PRIVATE_KEY`: Store the PEM-encoded private key as a secret (use an [environment secret](../guides/publishing#storing-secrets) for GitHub Actions to restrict access), and pass it to the CLI as `PRIVATE_KEY`.
+   - **Azure Key Vault** + `--key-id` (more secure): the private key stays in the key vault, and the helper signs through `az keyvault key sign`. [Full instructions below](#azure-resource-setup).
+   - **CI secret** + `PRIVATE_KEY`: Store the PEM-encoded private key as a secret (use an [environment secret](../guides/publishing#storing-secrets) for GitHub Actions to restrict access), and pass it to the helper as `PRIVATE_KEY`.
 
 ## Azure resource setup
 
-Follow these instructions if you'd like to store the GitHub App private key used for `create-github-app-token` in an Azure key vault. The steps below outline how to create a service connection, import the key, and grant an identity permissions to use it.
+Follow these instructions if you'd like to store the GitHub App private key used for `create-github-app-token` in an Azure key vault.
+
+The steps below outline how to create a service connection, import the key, and grant an identity permissions to use it. You'll need an existing resource group and vault, the downloaded app private key, and permission to import keys and assign roles.
 
 :::tip
 If you get "conditional access token protection policy" errors with any commands below, try running from [Azure cloud shell](https://shell.azure.com) instead.
 :::
 
-The preferred process uses an Azure Resource Manager service connection with a **user-assigned managed identity** for simpler ongoing management (a connection with an app registration will also work).
+The preferred process uses an Azure Resource Manager service connection with a **user-assigned managed identity** for simpler ongoing management. (A service connection using an app registration also works.)
 
 The steps share these variables:
 
@@ -238,7 +244,7 @@ az identity create \
   --resource-group "$RESOURCE_GROUP"
 ```
 
-The resource group must already exist. The managed identity can be in a different resource group from the Key Vault, but update `RESOURCE_GROUP` accordingly when running identity commands.
+The resource group must already exist. The managed identity can be in a different resource group from the vault; update `RESOURCE_GROUP` accordingly when running identity commands.
 
 ### 2. Connect to Azure
 
@@ -248,13 +254,13 @@ For Azure Pipelines, follow the steps below, or skip if you already have a servi
 
 In your Azure DevOps project, [create an Azure Resource Manager service connection](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops#create-a-service-connection-for-an-existing-user-assigned-managed-identity) with the managed identity. Select the subscription, resource group, and managed identity created in the previous step.
 
-Use the service connection's name as `azureSubscription` in the `AzureCLI@2` task as shown in the [Azure example](#azure-pipelines) above.
+Use the service connection's name as `azureSubscription` in the `AzureCLI@2` task as shown in the [Azure Pipelines example](#azure-pipelines) above.
 
 (Alternatively, you could create a connection of type "App registration with workload identity federation (automatic)", but it's more awkward to handle ongoing maintenance of app registration owners.)
 
 ### 3. Grant yourself key vault access (temporary)
 
-Key vault perms don't inherit from the subscription. If you don't already have permission to import keys and set their RBAC perms, temporarily give yourself the **Key Vault Administrator** role (you might need to run this from [Azure cloud shell](https://shell.azure.com)):
+Key vault data permissions don't inherit from the subscription. If you can assign roles on the key vault but don't have permission to import keys and set their RBAC perms, temporarily grant yourself the **Key Vault Administrator** role (you might need to run this from [Azure cloud shell](https://shell.azure.com)):
 
 ```bash
 az role assignment create \
@@ -273,40 +279,50 @@ az keyvault key import \
   --ops sign
 ```
 
-Use the versionless key ID (`https://$KEY_VAULT.vault.azure.net/keys/$KEY_NAME`, with no trailing version) as `--key-id` for the token creation tool so signing follows key rotation automatically.
+Use the versionless key ID (`https://$KEY_VAULT.vault.azure.net/keys/$KEY_NAME`, no trailing version) as `--key-id` for the token creation tool so signing follows key rotation automatically.
 
 ### 5. Grant the signing identity access
 
 Grant the managed identity used by the service connection permission to sign with the key.
 
-For a vault using **RBAC**, assign **Key Vault Crypto User**, scoped to the single key for least privilege:
+Start by getting the principal ID:
+
+- For a user-assigned managed identity:
 
 ```bash
-# For user-assigned managed identity:
 PRINCIPAL_ID=$(az identity show \
   --name "$MANAGED_IDENTITY" \
   --resource-group "$RESOURCE_GROUP" \
   --query principalId --output tsv)
-
-# For automatic service connection with app registration:
-PRINCIPAL_ID=$(az ad sp show \
-  --id "<service connection app/client ID>" \
-  --query id \
-  --output tsv)
-
-# For both:
-az role assignment create \
-  --assignee-object-id "$PRINCIPAL_ID" \
-  --assignee-principal-type ServicePrincipal \
-  --role "Key Vault Crypto User" \
-  --scope "$VAULT_ID/keys/$KEY_NAME"
 ```
+
+- For automatic service connection with app registration:
+  ```bash
+
+  ```
+
+PRINCIPAL_ID=$(az ad sp show \
+--id "<service connection app/client ID>" \
+--query id \
+--output tsv)
+
+````
+
+Then assign **Key Vault Crypto User**, scoped to the single key for least privilege:
+
+```bash
+az role assignment create \
+--assignee-object-id "$PRINCIPAL_ID" \
+--assignee-principal-type ServicePrincipal \
+--role "Key Vault Crypto User" \
+--scope "$VAULT_ID/keys/$KEY_NAME"
+````
 
 (For a vault using legacy access policies, you can manually grant `sign` permission to the managed identity for the entire vault.)
 
 ### 6. Revoke your key-import access
 
-Remove the temporary roles once the import is done so you don't retain standing access:
+Remove the temporary role after importing the key:
 
 ```bash
 az role assignment delete \

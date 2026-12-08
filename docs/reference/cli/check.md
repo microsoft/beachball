@@ -6,15 +6,13 @@ category: doc
 
 # `check`
 
-It's recommended to enforce that [change files](../../guides/change-files) are [included with each PR](../../guides/pr-validation). This way, all changes are captured and affect semver appropriately.
-
-To ensure that all changes are captured in change files, simply run:
+Validate configuration and ensure that [change files](../../guides/change-files) exist for detected, eligible package changes. This is typically run as a [PR validation step](../../guides/pr-validation) to ensure all changes are captured and affect version bumps appropriately.
 
 ```bash
 $ beachball check
 ```
 
-This command also checks for misconfigurations that would result in problems when attempting to publish.
+It does not write release files, commit or push to git, or publish to npm. It may fetch or deepen git history while comparing branches.
 
 ### Options
 

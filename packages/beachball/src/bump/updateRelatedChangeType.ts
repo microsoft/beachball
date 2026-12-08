@@ -7,6 +7,8 @@ import type { ChangeFileInfo } from '../types/ChangeInfo';
 /**
  * This is the core of the `bumpInfo` dependency bumping logic - done once per change info.
  *
+ * **This function is extremely performance-sensitive in huge monorepos, so small optimizations matter.**
+ *
  * The algorithm is an iterative graph traversal algorithm (breadth first):
  * - One root entry: `change.packageName`
  * - For each parent in `dependents`:

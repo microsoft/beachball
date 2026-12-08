@@ -12,9 +12,11 @@ This command generates [change files](../../guides/change-files) for changed pac
 $ beachball change
 ```
 
-Unless [configured otherwise](../configuration), the file will be created in the `/change` directory and will be committed automatically.
+Unless [configured otherwise](../configuration), change files are written under the root `change/` directory and committed automatically. Use `--no-commit` to stage them instead. (This command does not bump versions, publish packages, or push to git.)
 
 See the [change file generation guide](../../guides/change-files#generating-a-change-file) for the interactive walkthrough.
+
+The command may fetch or deepen git history while comparing the current branch with the target branch.
 
 ### Options
 
