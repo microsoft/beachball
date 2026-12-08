@@ -1,131 +1,108 @@
-# Beachball copilot instructions
+# Beachball agent instructions
 
-Trust these instructions. Only search the codebase if information here is incomplete or found to be in error (notify the user if an error is found). Following these steps will minimize failed commands and CI rejections.
+## Repository essentials
 
-## What this repo is
+Beachball automates semantic version bumping, changelog generation, and npm publishing for monorepos and single-package repos. The main deliverable is the `beachball` npm package.
 
-Beachball is a CLI tool for automating semantic version bumping, changelog generation, and npm publishing in monorepos and single-package repos. This repo is a **Yarn 4 monorepo** of ~2,000 files. The main deliverable is the `beachball` npm package.
+- Use Yarn 4 with `nodeLinker: node-modules`; never use `npm install`. Shared dependency catalogs are in [.yarnrc.yml](./.yarnrc.yml).
+- Use a supported Node version from [package.json](./package.json). TypeScript files can run directly with `node` without extra flags. The `beachball` and `p-graph` packages output CommonJS; other packages use ESM.
+- `main` targets Beachball v3 (alpha) and allows breaking changes. `v2` is the stable release branch; non-breaking changes should target `v2`.
 
-- **Runtime:** Node.js `>=22.23.4` (repo developed on Node 22; CI also runs Node 24). TypeScript files can be run directly with `node` (no extra flags).
-- **Language:** TypeScript `~6.0`. The `beachball` and `p-graph` package output is CommonJS (other packages use ESM).
-- **Package manager:** Yarn 4 (Berry), `nodeLinker: node-modules`. Some dependency versions are shared via Yarn catalogs (`catalogs` in [.yarnrc.yml](./.yarnrc.yml)). Never use `npm install`.
-- **Task runner:** [lage](https://microsoft.github.io/lage/) orchestrates `build`, `test`, `lint` across workspaces (config: [lage.config.js](./lage.config.js)).
-- **Testing:** Jest 30 via Babel.
-- **Linting/formatting:** ESLint 9 flat config + Prettier.
-- **Dependency consistency:** syncpack + depcheck.
+## Where to work
 
-## Branches
+See [README.md](./README.md) for the package and tooling overview.
 
-- `main` (default): development for beachball v3 (alpha). Breaking changes allowed.
-- `v2`: current stable release. Non-breaking changes should target `v2`.
+- Shared build, test, and lint configuration: [scripts/config](./scripts/config). Lage orchestrates workspace tasks via [lage.config.js](./lage.config.js).
+- Actions and Yarn plugins: source changes require rebuilding and committing their generated bundles with `yarn build` and `yarn bundle`. Action output is under `dist/`; plugin output is `dist/plugin.js`. See [yarn-plugins/README.md](./yarn-plugins/README.md).
+- Renovate presets and scripts are under `renovate/`; its README is auto-updated. Pending Beachball change files are JSON under `change/`.
 
-## Build and validation commands
+### Beachball source map
 
-**Always run `yarn --immutable` first** if dependencies may be out of date.
+Paths below are under [packages/beachball/src](./packages/beachball/src):
 
-## Repo root commands
+- `cli.ts`: command dispatch.
+- `commands/`: command implementations.
+- `bump/`: version calculation; `bumpInMemory` is the core algorithm.
+- `changefile/`: reading, writing, and prompting for change files.
+- `changelog/`: Markdown and JSON changelog generation.
+- `monorepo/`: package discovery, dependency graph, and package groups.
+- `publish/`: dependency-ordered publishing and git tagging.
+- `git/`: git wrappers using nano-spawn.
+- `options/`: CLI argument parsing and configuration loading.
+- `validation/`: pre-command validation.
+- `types/`: interfaces, including the central `BeachballOptions` type.
 
-When validating the entire repo, run the following commands in order:
+`getOptions()` returns raw `cliOptions` and merged `options`; precedence is CLI arguments, repository configuration, then defaults (highest first).
 
-| Step             | Command                 | Notes / timing (validated)                           |
-| ---------------- | ----------------------- | ---------------------------------------------------- |
-| Install          | `yarn --immutable`      | Required before any build/test/lint.                 |
-| Build            | `yarn build`            | ~8s. Runs `lage build bundle` across all workspaces. |
-| Lint             | `yarn lint`             | ~10s. Runs eslint + depcheck + syncpack via lage.    |
-| Test (all)       | `yarn test`             | Runs all workspace tests via lage.                   |
-| Update snapshots | `yarn update-snapshots` | Use after intentional output changes.                |
+## Build and validation
 
-**Do NOT run `jest` or `tsc` directly from the repo root.** `yarn build` and `yarn lint` must succeed with zero warnings.
-
-The pre-commit hook runs Prettier (`yarn format`) automatically on all staged files using `lint-staged`. Do not manually run `yarn format`, Prettier, or a formatting check after routine edits. Run formatting commands only when explicitly requested, when preparing a PR without committing locally, or when diagnosing a formatting failure.
+Run `yarn --immutable` before build/test/lint. The documentation site has a separate install (see below).
 
 ### Package-level commands
 
-When developing in a single package, **use these commands first** before building/validating the entire repo. Run `cd packages/<name>` then:
+For a single-package change, validate that package first. From `packages/<name>`:
 
-| Task                                            | Command                    |
-| ----------------------------------------------- | -------------------------- |
-| Build a single package                          | `yarn build`               |
-| Test (packages other than `beachball`)          | `yarn test`                |
-| (`beachball`) All tests, correct order          | `yarn test:all`            |
-| (`beachball`) All unit tests                    | `yarn test:unit` (~3s)     |
-| (`beachball`) All functional tests              | `yarn test:func`           |
-| (`beachball`) All E2E tests                     | `yarn test:e2e` (slow)     |
-| Single test file/name (wraps jest), ANY package | `yarn test <path or name>` |
-| Update snapshots                                | `yarn update-snapshots`    |
+| Task                                    | Command                    |
+| --------------------------------------- | -------------------------- |
+| Build                                   | `yarn build`               |
+| Test (packages other than `beachball`)  | `yarn test`                |
+| `beachball`: all tests in correct order | `yarn test:all`            |
+| `beachball`: unit tests                 | `yarn test:unit`           |
+| `beachball`: functional tests           | `yarn test:func`           |
+| `beachball`: E2E tests                  | `yarn test:e2e`            |
+| Single test file/name, any package      | `yarn test <path or name>` |
+| Update intentional snapshot changes     | `yarn update-snapshots`    |
 
-In the `beachball` package, do NOT use `test:*` commands to run a single test. Use `yarn test <path or name>`.
+In `beachball`, do not use `test:*` commands for a single test. Prefer package scripts; do not run `jest` or `tsc` directly from the repo root. If a binary is necessary, use `yarn run -T <binary>`.
 
-Prefer scripts over running binaries directly. If you must run a binary such as `jest`, use `yarn run -T <binary>`.
+### Full-repo validation and commits
 
-### Required before each commit
+Before each commit, run these commands from the root in order:
 
-Run all of: `yarn build`, `yarn test`, and `yarn lint`. Prettier runs automatically in the pre-commit hook.
+1. `yarn build` (runs `lage build bundle`).
+2. `yarn lint` (includes ESLint, depcheck, and syncpack).
+3. `yarn test`.
 
-### Required before creating a PR
+Build and lint must pass with zero warnings. These are also the full-repo validation commands; CI checks are defined in [.github/workflows/pr.yml](./.github/workflows/pr.yml).
 
-- Use the `/beachball-change-file` skill to generate a Beachball change file if needed.
-- Check whether documentation site or CLI help text updates are needed.
+The pre-commit hook formats staged files with Prettier via `lint-staged`. Do not run `yarn format`, Prettier, or formatting checks after routine edits. Only run formatting explicitly requested by the user, when preparing a PR without committing locally, or to diagnose a formatting failure.
 
-## Repo layout
+### Pull requests
 
-- `packages/beachball` — main package (see architecture below).
-- `packages/p-graph` — promise graph runner, used by `beachball`.
-- `packages/proper-changelog` — changelog/release notes helper.
-- `packages/esrp-npm-release` — helper for the Microsoft release process.
-- `scripts` — repo-internal scripts (`@microsoft/beachball-scripts`); shared build/test/eslint config lives in [scripts/config](./scripts/config).
-- `actions/*` — GitHub Action definitions (`check-for-modified-files`, `install-beachball`, `should-release`); their `dist/` is committed and must be rebuilt via `yarn build`+`yarn bundle` if `src` changes.
-- `yarn-plugins/*` — Yarn v4 plugins (`engines`, `npmrc`) loaded by the repo's own [.yarnrc.yml](./.yarnrc.yml). Each builds a bundle via `yarn build`+`yarn bundle` into a committed `dist/plugin.js`, which must be rebuilt and committed if `src` changes. See [yarn-plugins/README.md](./yarn-plugins/README.md).
-- `renovate/` - Renovate presets migrated from `m365-renovate-config`; scripts under `renovate/scripts`; presets under `renovate/presets`; auto-updated readme
-- `docs/` — Vuepress documentation site with its own separate Yarn install.
-- `change/` — pending Beachball change files (JSON).
+- Use the `/beachball-change-file` skill to generate a change file if needed when preparing a PR.
+- Check whether documentation or CLI help updates are needed.
+- Do not list automatic CI commands as validation in PR descriptions.
 
-### `beachball` package architecture (paths under `packages/beachball`)
+## Code and tests
 
-- **Entry point:** `src/cli.ts` dispatches commands: `check`, `change`, `bump`, `publish`, `canary`, `sync`, `init`, `config`.
-- `src/commands/` — command implementations.
-- `src/bump/` — version bump calculation (`bumpInMemory` is the core algorithm).
-- `src/changefile/` — reading/writing/prompting for change files.
-- `src/changelog/` — changelog generation (markdown + JSON).
-- `src/monorepo/` — package discovery (workspace-tools), dependency graph, package groups.
-- `src/publish/` — npm publish orchestration, git tagging, dependency-ordered publishing.
-- `src/git/` — git operation wrappers using nano-spawn.
-- `src/options/` — CLI arg parsing + config loading.
-- `src/validation/` — pre-command validation.
-- `src/types/` — TypeScript interfaces (`BeachballOptions` is the central config type).
-- **Option resolution:** CLI args > config (usually `beachball.config.js`) > defaults. `getOptions()` returns both raw `cliOptions` and merged `options`.
+- Pass an explicit `cwd`; `process.cwd()` and `process.chdir()` are banned. `process.exit()` is allowed only in `cli.ts`.
+- Import from `fs/promises` directly, not through `fs.promises`, so Jest can mock it.
+- Prefix unused parameters with `_`.
+- Use sentence case for Markdown headings and do not manually wrap Markdown lines except in code blocks.
 
-## Coding standards
+`packages/beachball` uses Jest via Babel with three projects: unit (`src/__tests__/`, no filesystem), functional (`src/__functional__/`, real filesystem), and E2E (`src/__e2e__/`, full commands with verdaccio). Fixtures and mock factories live in `src/__fixtures__/`.
 
-- **No global state:** `process.cwd()`, `process.chdir()`, and `process.exit()` are banned via ESLint. Pass an explicit `cwd`. `process.exit()` may only be used in `cli.ts`.
-- **Imports:** use `import "fs/promises"` directly (not `fs.promises`) to enable Jest mocking.
-- **Naming:** camelCase or PascalCase; unused parameters prefixed with `_`.
-- **Style:** Prettier — single quotes, 120 char width, ES5 trailing commas.
-- **Markdown:** use sentence case for headings. NEVER manually wrap lines in `.md` files (except within code blocks).
+- Import Jest APIs from `@jest/globals`.
+- Prefer real generators or `__fixtures__` helpers over hand-building complex `PackageInfos`, `ChangeInfo`, `BumpInfo`, or `BeachballOptions` objects. For complex parameters, consider a test wrapper that supplies common defaults.
+- Tests that write to the console must call `initMockLogs()`. Logs are Beachball's UI; prefer complete inline output snapshots when practical.
+- Prefer complete assertions (`toEqual({...})`, `toEqual([...])`) over partial matchers.
 
-## Testing standards
+## Documentation
 
-`packages/beachball` has three Jest projects: **unit** (`src/__tests__/`, no filesystem), **functional** (`src/__functional__/`, realistic setups / real filesystem), **e2e** (`src/__e2e__/`, full commands, uses verdaccio). Fixtures/mock factories are in `src/__fixtures__/`.
+The VuePress site is under `docs/`. Ignore `docs/v2/` unless the task explicitly targets v2 documentation. New options and commands require docsite updates.
 
-- Import Jest APIs from `@jest/globals` (no implicit globals).
-- Prefer real generator functions or `__fixtures__` helpers over hand-building complex objects (`PackageInfos`, `ChangeInfo`, `BumpInfo`, `BeachballOptions`).
-- When testing a function with complex parameters, consider creating a wrapper function in the test which fills in common defaults.
-- Any test that writes to the console must call `initMockLogs()`.
-- Beachball's logs are its UI. Often, tests should include complete inline snapshots of output (especially if it's only a few lines).
-- Prefer complete value assertions (`toEqual({...})`, `toEqual([...])`) over partial matchers.
+### Content
 
-## Documentation site
+- Verify behavior claims against the relevant implementation and tests, including package READMEs. Do not infer supported flags from shared CLI parsing or generalize behavior across commands.
+- Keep option scope and precedence explicit: retain shared settings in both repository and package references, and list precedence highest first.
+- Organize around the reader's task. Keep small, cohesive topics together rather than splitting them solely to fit a guide/reference taxonomy. Keep command-specific side effects on the individual command pages and algorithm explanations focused on the commands that use them.
 
-Vuepress site under `docs/` with a **separate** Yarn install. (Ignore `docs/v2/` when reading or updating documentation unless the task explicitly targets the v2 docs.)
+### Navigation and links
 
-To edit/validate:
+- Add new pages to the sidebar in [docs/.vuepress/config.ts](./docs/.vuepress/config.ts). Prefer path entries that inherit page H1 text over separate label overrides.
+- When moving pages, update incoming relative links and absolute docsite URLs throughout the repo, including READMEs, CLI text, and affected snapshots. Preserve old public URLs with redirects and changed public fragments with compatible anchors unless the user excludes that work.
+- Validate destinations and fragments; a successful docs build alone does not establish that repo-wide links are current.
 
-1. `cd docs && yarn --immutable` (install docs deps first).
-2. `yarn docs:build` to validate.
-3. When adding a new page, you MUST add it to the sidebar in `docs/.vuepress/config.ts`.
+### Validation
 
-You must update the doc site when adding a new option or command.
-
-## PR checks (must pass before merge)
-
-Defined in [.github/workflows/pr.yml](.github/workflows/pr.yml). Replicate locally with the commands above. DO NOT list any of these commands as "validation" in PR descriptions since they'll run automatically.
+From `docs/`, run `yarn --immutable` to install its dependencies, then `yarn docs:build` to validate.

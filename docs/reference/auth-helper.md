@@ -288,35 +288,29 @@ Grant the managed identity used by the service connection permission to sign wit
 Start by getting the principal ID:
 
 - For a user-assigned managed identity:
-
-```bash
-PRINCIPAL_ID=$(az identity show \
-  --name "$MANAGED_IDENTITY" \
-  --resource-group "$RESOURCE_GROUP" \
-  --query principalId --output tsv)
-```
-
+  ```bash
+  PRINCIPAL_ID=$(az identity show \
+    --name "$MANAGED_IDENTITY" \
+    --resource-group "$RESOURCE_GROUP" \
+    --query principalId --output tsv)
+  ```
 - For automatic service connection with app registration:
   ```bash
-
+  PRINCIPAL_ID=$(az ad sp show \
+    --id "<service connection app/client ID>" \
+    --query id \
+    --output tsv)
   ```
-
-PRINCIPAL_ID=$(az ad sp show \
---id "<service connection app/client ID>" \
---query id \
---output tsv)
-
-````
 
 Then assign **Key Vault Crypto User**, scoped to the single key for least privilege:
 
 ```bash
 az role assignment create \
---assignee-object-id "$PRINCIPAL_ID" \
---assignee-principal-type ServicePrincipal \
---role "Key Vault Crypto User" \
---scope "$VAULT_ID/keys/$KEY_NAME"
-````
+  --assignee-object-id "$PRINCIPAL_ID" \
+  --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Crypto User" \
+  --scope "$VAULT_ID/keys/$KEY_NAME"
+```
 
 (For a vault using legacy access policies, you can manually grant `sign` permission to the managed identity for the entire vault.)
 
