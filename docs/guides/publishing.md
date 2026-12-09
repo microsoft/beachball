@@ -141,6 +141,7 @@ There are a couple of options here:
 
 The exact publishing setup will vary depending on your CI setup, but the overall steps are as follows:
 
+1. If possible, ensure that only one release can be run at a time.
 1. Check out the release branch, install dependencies, build, and run any validation steps.
 1. Ensure the git user name and email are set, or git will reject the commit. Somewhere in your pipeline:
    ```bash
@@ -165,6 +166,10 @@ This sample assumes the following:
 # Publishing on manual trigger only is recommended
 on:
   workflow_dispatch:
+
+# Allow only one release per branch at a time without canceling an in-progress release
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
   publish:
@@ -195,19 +200,26 @@ Here's a sample setup for publishing from a GitHub repo using Azure Pipelines. T
 
 This sample assumes the following:
 
-- A variable group called `Beachball secrets` (set up [as described above](#secrets-azure-pipelines)) with the following secrets:
+- A variable group called `Release secrets` (set up [as described above](#secrets-azure-pipelines)) with the following secrets:
   - `BEACHBALL_NPM_TOKEN`: An npm token with write access to the package(s) and/or scope(s), such as a [fine-grained token for public npm](#token-based-authentication)
   - `BEACHBALL_GIT_TOKEN`: A GitHub fine-grained personal access token with write access ([as described above](#github-repos)).
     - Alternatively, this could be an app installation token configured in an earlier step rather than stored in the key vault.
+- Recommended: Configure an [exclusive lock check](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals?view=azure-devops#exclusive-lock) on a resource to prevent overlapping releases.
+  - If you're using a variable group like `Release secrets`, add the lock under **Approvals and checks** in Azure DevOps.
+  - If multiple pipelines need to use the same variable group, you could use an alternative approach, such as configuring an empty environment for each pipeline and adding the lock to that.
 
 ```yml
 # Publishing on manual trigger only is recommended
 pr: none
 trigger: none
 
+# ONLY if you've configured the exclusive lock check on the variable group (or another resource),
+# this setting prevents concurrent release runs
+lockBehavior: sequential
+
 # This group should only be accessible to the release pipeline
 variables:
-  - group: Beachball secrets
+  - group: Release secrets
 
 steps:
   # ... Other steps to set up repo and prepare for publishing (install, build, test, etc) ...
