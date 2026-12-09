@@ -10,17 +10,18 @@ Beachball works with default settings, but repository and package configuration 
 
 ## Precedence
 
-Certain options may be overridden at different levels. Options use the following precedence, from highest to lowest:
+Certain options may be overridden at different levels. Except for grouped packages' `disallowedChangeTypes` (see below), options use the following precedence, from highest to lowest:
 
 1. [Command line options](./cli/)
-1. [Version group](../concepts/groups#version-groups)-level override (only for supported options)
 1. [Package-level](#package-config) override (only for supported options)
 1. The [repository configuration](#repository-config)
 1. Beachball defaults
 
+You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
+
 Values are **not** recursively merged. Arrays such as `disallowedChangeTypes` replace lower-precedence arrays rather than extending them. Use `null` where supported to clear an inherited restriction.
 
-You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
+For packages in a [version group](../concepts/groups#version-groups), `disallowedChangeTypes` comes only from the group configuration, even if a CLI value is provided. If the group omits this setting or sets it to `null` or `[]`, no change types are disallowed; repository restrictions are not inherited. Packages in a group must not define a non-null package-level `disallowedChangeTypes` value (including `[]`); configure restrictions on the group instead.
 
 ## Repository config
 
