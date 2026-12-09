@@ -63,10 +63,7 @@
     "@istanbuljs/load-nyc-config/js-yaml": "^4.3.2",
     "verdaccio/express": "^4.22.1",
     "verdaccio-audit/express": "^4.22.1",
-    "@verdaccio/middleware/express": "^4.22.1",
-    "@verdaccio/core/minimatch": "^11.0.0",
-    "verdaccio/minimatch": "^11.0.0",
-    "verdaccio-memory/minimatch": "^11.0.0"
+    "@verdaccio/middleware/express": "^4.22.1"
   },
   "rationale": {
     "resolutions": {
