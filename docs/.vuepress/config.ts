@@ -106,6 +106,7 @@ export default defineUserConfig({
             '/guides/change-files',
             '/guides/pr-validation',
             '/guides/publishing',
+            '/guides/publish-recovery',
             '/guides/large-repos',
             '/guides/ai-integration',
           ]),
@@ -161,6 +162,7 @@ export default defineUserConfig({
           '/reference/auth-helper.html',
           '/concepts/publish-algorithm.html',
           '/guides/pr-validation.html',
+          '/guides/publish-recovery.html',
         ],
       },
       alias: {

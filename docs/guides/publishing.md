@@ -14,8 +14,10 @@ There are two parts to CI integration with `beachball`:
 
 To automate the bumping of package versions based on change files, you'll need to configure your release workflow/pipeline so that `beachball publish` has write access to the git repo and npm registry. The exact steps will vary between CI systems, but general concepts as well as steps for some common setups are outlined below.
 
+Also see the [publish algorithm](../concepts/publish-algorithm) for full steps performed by the `publish` command, and the [failure recovery guide](./publish-recovery) in case something goes wrong.
+
 :::note
-Beachball was historically designed with the assumption that a **single** `beachball publish` run is responsible for bumping versions locally, publishing to npm, and pushing directly back to git (overriding branch policies). It's possible to split this workflow into separate steps, but this page currently covers the traditional workflow. See the [publish algorithm](../concepts/publish-algorithm) for full steps performed by the `publish` command.
+Beachball was historically designed with the assumption that a **single** `beachball publish` run is responsible for bumping versions locally, publishing to npm, and pushing directly back to git (overriding branch policies). It's possible to split this workflow into separate steps, but this page currently covers the traditional workflow.
 :::
 
 ## Setting options for publishing

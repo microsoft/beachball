@@ -200,11 +200,9 @@ export interface RepoOptions {
    */
   fetch: boolean;
   /**
-   * Currently only for `bump`/`publish`:
-   * Consider change files since this git ref (branch name, commit SHA, etc).
+   * Consider change files modified between this git ref and HEAD.
+   * For `change`/`check`, only affects change-file validation; package change detection still uses `branch`.
    */
-  // This probably should not be specific to bump/publish, but the initial implementation didn't
-  // add any related logic to change/check...
   fromRef?: string;
   /**
    * Whether to generate changelog files.

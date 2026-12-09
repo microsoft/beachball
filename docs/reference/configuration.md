@@ -71,7 +71,7 @@ The tables below list the repository config options, grouped by topic. **For the
 | `branch` | `string` | see link | Target/comparison branch, optionally including a remote; [see notes on branch choice][branch] |
 | `depth` | `number` | | For shallow clones only: depth of git history to consider when fetching |
 | `fetch` | `boolean` | `true` | Automatically fetch from git remote before doing git diffs (any command) or publish-branch reconciliation (`publish`) |
-| `fromRef` | `string` | | For `bump` and `publish`, consider change files added since this git ref (ignored for other commands) |
+| `fromRef` | `string` | | Consider change files modified since this git ref. For `change`/`check`, only affects change-file validation; package change detection still uses `branch`. |
 | `ignorePatterns` | `string[]` | | Ignore changes in files matching these glob patterns ([glob notes](#glob-matching)) |
 | `scope` | `string[]` | | Only consider package paths matching these patterns ([scoping notes](#scoping)) |
 
@@ -195,7 +195,7 @@ Package-level options are set under the `beachball` key in a package's `package.
 | `disallowedChangeTypes` | `ChangeType[] \| null` | | Disallowed [change types][change-types] specifically for this package |
 | `tag` | `string` | `defaultNpmTag` or `'latest'` | Package npm `dist-tag` when published (does not create a corresponding git tag) |
 | `defaultNpmTag` | `string` | `'latest'` | Fallback npm `dist-tag` (npm does **not** allow publishing packages without a `dist-tag`) |
-| `gitTags` | `boolean` | `true` | Whether to create a git tag for this package (e.g. `foo_v1.0.1`). Can be overridden by `getGitTags`. |
+| `gitTags` | `boolean` | `true` | Whether to create a git tag for this package (e.g. `foo_v1.0.1`). Can be overridden by `getGitTag`. |
 | `shouldPublish` | `false \| undefined` | | **Advanced use only:** set to `false` if this package should **not** be published to npm, but you still want it to require change files and receive version bumps, changelog generation, and git tags during the publish process. (In most cases you should use `private: true` in `package.json` instead. This setting is ignored for a package with `private: true`, and **cannot** be used to force npm publishing.) |
 
 ## Implementation notes
@@ -206,7 +206,7 @@ Glob matching is implemented using Node's built-in glob support, which is based 
 
 - Patterns are relative to the repo or project root.
 - Patterns must use **forward slashes** as directory separators.
-- Patterns without a `/` will match against filenames at any depth.
+- For `ignorePatterns` only, patterns without a `/` match filenames at any depth. Scope and group patterns match the full relative package path.
 - Case-sensitive matching behavior varies by OS, so it's best to ensure the patterns follow the actual casing used by files.
 - Unless otherwise noted (such as for `scope`), using gitignore-style negated patterns to modify previous matches is not supported.
 

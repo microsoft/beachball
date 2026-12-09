@@ -10,7 +10,7 @@ Synchronizes the local `package.json` version number of each package to the curr
 
 By default, the local version will only be updated if it's **older** than the version the specified `dist-tag` points to. Use `--force` to override this behavior.
 
-This command only updates `package.json` files, dependency ranges, and supported lockfiles, not changelogs or consumed change files. It also does **not** commit/push the repair or publish packages.
+This command only updates `package.json` files, dependency ranges, and supported lockfiles, not changelogs or consumed change files. It also does **not** commit/push the repair or publish packages. See the [failure recovery guide](../../guides/publish-recovery) for full instructions.
 
 ### Options
 

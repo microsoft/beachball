@@ -44,4 +44,4 @@ Note that if running `beachball publish` manually on your local machine, there's
 
 ### Recovering from failed publish
 
-If the `publish` command fails partway through, after some versions have been published to the registry, you'll need to run [`beachball sync`](./sync) and commit the changes.
+Follow the [publish failure recovery guide](../../guides/publish-recovery).
