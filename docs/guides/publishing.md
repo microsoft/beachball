@@ -14,9 +14,15 @@ There are two parts to CI integration with `beachball`:
 
 To automate the bumping of package versions based on change files, you'll need to configure your release workflow/pipeline so that `beachball publish` has write access to the git repo and npm registry. The exact steps will vary between CI systems, but general concepts as well as steps for some common setups are outlined below.
 
+:::note
+Beachball was historically designed with the assumption that a **single** `beachball publish` run is responsible for bumping versions locally, publishing to npm, and pushing directly back to git (overriding branch policies). It's possible to split this workflow into separate steps, but this page currently covers the traditional workflow. See the [publish algorithm](../concepts/publish-algorithm) for full steps performed by the `publish` command.
+:::
+
 ## Setting options for publishing
 
-> ⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+:::tip
+⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+:::
 
 Most [`beachball publish` options](../reference/cli/publish#options) such as `--access` and `--registry` can be set in the [`beachball` config](../reference/configuration) if they don't interfere with other commands. As of v3, `commitMessage` can also be used to customize `--message` for publish. For example:
 
@@ -49,7 +55,11 @@ If using personal access tokens for authentication, they should have the minimum
 
 ### npm authentication
 
-> ⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+To authenticate with an npm registry, you can use trusted publishing, a directly-provided token, or credentials stored in your `.npmrc` file.
+
+:::tip
+⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+:::
 
 #### Trusted publishing (preferred)
 
@@ -129,14 +139,15 @@ There are a couple of options here:
 
 The exact publishing setup will vary depending on your CI setup, but the overall steps are as follows:
 
+1. Check out the release branch, install dependencies, build, and run any validation steps.
 1. Ensure the git user name and email are set, or git will reject the commit. Somewhere in your pipeline:
    ```bash
    git config user.name "someone"
    git config user.email "someone@example.com"
    ```
-2. Set up git authentication [using a token](#git-authentication), SSH keys, or some other non-interactive method
-3. [Set up npm authentication](#npm-authentication)
-4. Run `beachball publish`!
+1. Set up git authentication [using a token](#git-authentication), SSH keys, or some other non-interactive method.
+1. [Set up npm authentication](#npm-authentication) and choose the registry and npm dist-tag.
+1. Run `beachball publish` and verify that both npm publication and git updates completed.
 
 ### GitHub repo + GitHub Actions
 

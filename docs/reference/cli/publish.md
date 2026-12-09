@@ -31,7 +31,7 @@ Most options can also be specified in the [configuration file](../configuration)
 | `--push`, `--no-push` | `true` (`--push`) | whether to commit changes and push them back to the git remote |
 | `--registry` , `-r` | as configured for npm | npm registry for fetching package versions and/or publishing (must be explicitly set if `BEACHBALL_NPM_TOKEN` env var or `--token` is provided) |
 | `--retries` | `3` | number of retries for a package publish before failing |
-| `--tag` , `-t` | `'latest'` | dist-tag for npm publishes |
+| `--tag` , `-t` | configured `tag` or `defaultNpmTag`, otherwise `'latest'` | npm dist-tag (does not determine version bump or create a matching git tag) |
 | `--token` , `-n` | | Not recommended; use `BEACHBALL_NPM_TOKEN` env var or [see alternatives](../../guides/publishing#npm-authentication) |
 | `--verbose` | `false` | prints additional information to the console |
 | `--yes` , `-y` | if CI detected, `true` | skips the prompts for publish |

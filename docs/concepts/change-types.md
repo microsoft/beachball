@@ -38,7 +38,7 @@ Packages with a major version of 0 are considered unstable per the semver spec. 
 
 Beachball will always ignore packages with `private: true` in `package.json`.
 
-To ignore changes in specific files (such as tests) which will **never** impact consumers of the package, use the `ignorePatterns` [configuration option](../reference/configuration.md).
+To ignore changes in specific files (such as tests) which will **never** impact consumers of the package, use the `ignorePatterns` [configuration option](../reference/configuration).
 
 To limit which packages are considered for changes, use the `scope` configuration option or CLI option.
 

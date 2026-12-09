@@ -8,6 +8,20 @@ category: doc
 
 Beachball works with default settings, but repository and package configuration let you customize its behavior.
 
+## Precedence
+
+Certain options may be overridden at different levels. Options use the following precedence, from highest to lowest:
+
+1. [Command line options](./cli/)
+1. [Version group](../concepts/groups#version-groups)-level override (only for supported options)
+1. [Package-level](#package-config) override (only for supported options)
+1. The [repository configuration](#repository-config)
+1. Beachball defaults
+
+Values are **not** recursively merged. Arrays such as `disallowedChangeTypes` replace lower-precedence arrays rather than extending them. Use `null` where supported to clear an inherited restriction.
+
+You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
+
 ## Repository config
 
 Most often, Beachball config is stored in `beachball.config.js`, but Beachball will check for the following files under the **project root directory** (usually the repo root):
@@ -35,80 +49,164 @@ const config = {
 module.exports = config;
 ```
 
-### Precedence
+Alternatively, Beachball v3 supports using TypeScript for the configuration file with `beachball.config.mts`.
 
-Certain options may be overridden at [package level](#package-options) or [group level](../concepts/groups#version-groups), as well as by [CLI options](./cli/). Options use the following precedence, from highest to lowest:
+```ts
+import type { BeachballConfig } from 'beachball';
 
-1. Explicit command line options
-1. Version group-level override (only for supported options)
-1. Package-level override (only for supported options)
-1. The repository configuration
-1. Beachball defaults
+export default {
+  disallowedChangeTypes: ['major'],
+  changehint: 'Run "yarn change" to generate a change file',
+  groupChanges: true,
+} satisfies BeachballConfig;
+```
 
-Values are **not** recursively merged. Arrays such as `disallowedChangeTypes` replace lower-precedence arrays rather than extending them. Use `null` where supported to clear an inherited restriction, as in the package example above.
+The tables below list the repository config options, grouped by topic. **For the latest list of supported options and complete docs, see the [`RepoOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts).**
 
-You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
+### Package selection and change detection
 
-## Options
+<!-- prettier-ignore -->
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `branch` | `string` | see link | Target/comparison branch, optionally including a remote; [see notes on branch choice][branch] |
+| `depth` | `number` | | For shallow clones only: depth of git history to consider when fetching |
+| `fetch` | `boolean` | `true` | Automatically fetch from git remote before doing git diffs (any command) or publish-branch reconciliation (`publish`) |
+| `fromRef` | `string` | | For `bump` and `publish`, consider change files added since this git ref (ignored for other commands) |
+| `ignorePatterns` | `string[]` | | Ignore changes in files matching these glob patterns ([glob notes](#glob-matching)) |
+| `scope` | `string[]` | | Only consider package paths matching these patterns ([scoping notes](#scoping)) |
 
-The tables below list repository options. Options that also support package-level configuration are listed under [package options](#package-options). Many options can also be set as [CLI options](./cli/).
+### Change recording
 
-**For the latest full list of supported options, see the [`RepoOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts).**
+<!-- prettier-ignore -->
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `changeDir` | `string` | `change` | Directory where change files are stored (relative to repo root) |
+| `changeFile` | [`ChangeFileOptions`](#changefileoptions) | | Customize change files, including the prompt and whether to include the git email |
+| `changehint` | `string` | `'Run "beachball change" to create a change file'` | Hint message for when required change files are missing |
+| `commit` | `boolean` | `true` | Commit files created by `change`; if false, stage them instead (does not control `publish` commits) |
+| `disallowedChangeTypes` | `ChangeType[] \| null` | | What [change types][change-types] are disallowed (can be overridden by package and version group) |
+| `groupChanges` | `boolean` | `false` | Write multiple changes to a single change file |
+| `keepChangeFiles` | `boolean` | `false` | Keep consumed change files on disk after bumping (advanced workflows only) |
+
+### ChangeFileOptions
+
+See the [`ChangeFileOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangeFileOptions.ts) for full details.
+
+<!-- prettier-ignore -->
+| Field | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `changeFile.changePrompt` | `(defaultPrompt, pkgName) => questions` | built-in prompt | Callback to customize the type/description questions or add fields to the change file (see types for details) |
+| `changeFile.includeEmail` | `boolean` | `true` | Whether to include `git user.email` as `email` in the change file (omitted if `false` or email is unavailable) |
+
+### Version calculation
+
+<!-- prettier-ignore -->
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `bumpDeps` | `boolean` | `true` | Bump dependent packages when their in-repo dependencies are bumped (if B is bumped, and A depends on B, also bump A) |
+| `groups` | [`VersionGroupOptions[]`][version-groups] | | Bump these packages together ([see details][version-groups]) |
+| `identifierBase` | `'0' \| '1' \| false` | `'0'` | Start prerelease counters at zero or one, or omit the counter |
+| `prereleasePrefix` | `string \| null` | | Prerelease prefix, e.g. `"beta"`. Note that if this is specified, packages with change type major/minor/patch will be bumped as prerelease instead. |
+
+### Changelog output
+
+<!-- prettier-ignore -->
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `changelog` | [`ChangelogOptions`](#changelogoptions) | | Changelog rendering, grouping, and metadata options |
+| `generateChangelog` | `boolean \| 'md' \| 'json'` | `'md'` | Whether to generate `CHANGELOG.md/json`: `'md'` or `'json'` to generate only that type, `true` both, and `false` neither |
+| `transform` | [`TransformOptions`](#transformoptions) | | Transform loaded change-file information in memory (mainly useful during bump/publish) |
+
+#### ChangelogOptions
+
+These options under `changelog` customize the changelog generation (not package version bumping). Some of these can significantly improve [performance in large repos][large-repos].
+
+See the [`ChangelogOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangelogOptions.ts) for full details and signatures.
+
+<!-- prettier-ignore -->
+| Field | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `changelog.groups` | `ChangelogGroupOptions[]` | | Options for grouping packages together in a single changelog; see [changelog group settings](../concepts/groups#grouped-changelogs) for details |
+| `changelog.maxVersions` | `number` | | Limit the number of versions retained in changelogs (see [large repo perf][large-repos]) |
+| `changelog.includeCommitHashes` | `boolean` | `true` | Include associated change commit hashes in changelog data; disable to avoid those git lookups (see [large repo perf][large-repos]) |
+| `changelog.uniqueFilenames` | `boolean` | `false` | Add a package-name hash to changelog filenames (see [large repo perf][large-repos]); existing files are renamed when enabled |
+| `changelog.renderMainHeader` | `(packageChangelog) => string \| Promise<string>` | | Customize the `CHANGELOG.md` file header |
+| `changelog.renderPackageChangelog` | `(renderInfo) => string \| Promise<string>` | | Use this for full custom rendering of the entire `CHANGELOG.md` section for a package version |
+| `changelog.customRenderers` | `ChangelogRenderers` | | Fine-grained custom renderers for individual parts of `CHANGELOG.md` |
+
+#### TransformOptions
+
+`transform.changeFiles(changeInfo, changeFilePath, { command })` returns the change information used by the current command. It runs on applicable change files in memory and does not write transformed values back to the JSON files. Use `command` to restrict a transform to a particular command when needed.
+
+(See the [`TransformOptions` source][BeachballOptions] for full details.)
+
+### npm registry and artifacts
 
 <!-- prettier-ignore -->
 | Option | Type | Default | Description |
 | ------ | ---- | ------- | ----------- |
 | `access` | `'public' \| 'restricted'` | as configured for npm | Publish access level for scoped package names (e.g. `@foo/bar`) - should **almost always** be `'public'` |
 | `authType` | `'authtoken' \| 'password'` | `'authtoken'` | Authentication type when explicitly providing an npm token |
-| `branch` | `string` | [see notes][5] | Target branch; [see notes][5] |
-| `bump` | `boolean` | `true` | Whether to bump packages during during the `publish` command (disabling this is an advanced workflow, not a dry-run) |
-| `bumpDeps` | `boolean` | `true` | Bump dependent packages when their in-repo dependencies are bumped (if B is bumped, and A depends on B, also bump A) |
-| `changeFile` | [`ChangeFileOptions`][1] | | Customize change files, including the prompt and whether to include the git email |
-| `changehint` | `string` | `'Run "beachball change" to create a change file'` | Hint message for when required change files are missing |
-| `changeDir` | `string` | `change` | Directory where change files are stored (relative to repo root) |
-| `changelog` | [`ChangelogOptions`][2] | | Changelog rendering, grouping, and metadata options |
-| `commit` | `boolean` | `true` | Commit files created by `change`; if false, stage them instead (does not control `publish` commits) |
-| `commitMessage` | `(options, packageInfos, bumpInfo?) => string \| undefined` | | Customize the commit message for the `change` and `publish` commands. For `publish`, this is overridden by the `--message` CLI option (or `message` config value), and receives the post-bump `packageInfos` and `bumpInfo`. |
-| `concurrency` | `number` | `1` | Maximum concurrency for write operations, such as npm publish and hook calls, respecting dependency order (see also `npmReadConcurrency`) |
-| `defaultNpmTag` | `string` | `'latest'` | The default `dist-tag` used for npm publishing |
-| `depth` | `number` | | Git history depth for shallow-clone fetches |
-| `disallowedChangeTypes` | `ChangeType[] \| null` | | What change types are disallowed |
-| `fetch` | `boolean` | `true` | Fetch from remote before git diffs and publish-branch reconciliation |
-| `fromRef` | `string` | | For `bump` and `publish`, consider change files added since this git ref. |
-| `generateChangelog` | `boolean \| 'md' \| 'json'` | `'md'` | Whether to generate `CHANGELOG.md/json`: `'md'` or `'json'` to generate only that type, `true` both, and `false` neither |
-| `getGitTag` | `(pkg, defaultTag) => string \| string[] \| null` | | Get custom package-specific git tag(s); return `null` to skip tagging a package. Tags differing from `defaultTag` are force-pushed to update existing remote tags; default version tags are assumed to be unique. |
-| `gitTags` | `boolean` | `true` | Whether to create git tags for published package versions (e.g. `foo_v1.0.1`). `getGitTag` can override this per package. |
-| `groups` | [`VersionGroupOptions[]`][3] | | Bump these packages together ([see details][3]) |
-| `groupChanges` | `boolean` | `false` | Write multiple changes to a single change file |
-| `hooks` | [`HooksOptions`][4] | | Run lifecycle callbacks at specific release phases |
-| `identifierBase` | `'0' \| '1' \| false` | `'0'` | Start prerelease counters at zero or one, or omit the counter |
-| `ignorePatterns` | `string[]` | | Ignore changed files matching these glob patterns ([glob notes][6]) |
-| `keepChangeFiles` | `boolean` | `false` | Keep consumed change files on disk after bumping. |
+| `defaultNpmTag` | `string` | `'latest'` | Fallback npm `dist-tag` (npm does **not** allow publishing packages without a `dist-tag`) |
 | `npmReadConcurrency` | `number` | `5` | Maximum concurrency for reading package versions from the registry (see `concurrency` for write operations) |
-| `prereleasePrefix` | `string \| null` | | Prerelease prefix, e.g. `"beta"`. Note that if this is specified, packages with change type major/minor/patch will be bumped as prerelease instead. |
 | `packToPath` | `string` | | Instead of publishing to npm, pack packages to tgz files in numbered subfolders under this path, based on dependency tree layers (leaves first) |
-| `publish` | `boolean` | `true` | Whether to publish to npm (disabling this has no impact on git updates) |
-| `publishRoot` | `string \| (({ packageRoot, options }) => string)` | | Run `npm publish`/`pack` from this directory instead of the package root. This is for _advanced scenarios only_; the user is responsible for ensuring that the directory contains all appropriate contents (likely via a prepublish hook), including `package.json` reflecting version bumps. A string is resolved relative to each package root and must be relative. A function receives an object with the absolute package root and resolved beachball options, and may return a relative or absolute path. |
-| `push` | `boolean` | `true` | Whether to commit, tag, and push to the remote git branch during the `publish` command (disabling this has no impact on npm publishing) |
+| `publishRoot` | `string \| (({ packageRoot, options }) => string)` | | Run `npm publish`/`pack` from this directory instead of the package root. This is for _advanced scenarios only_; see types for details. |
 | `registry` | `string` | as configured for npm | npm registry to use (required if you've explicitly [configured authentication](../guides/publishing#npm-authentication) for beachball) |
 | `retries` | `number` | `3` | Number of retries for a package publish before failing |
-| `scope` | `string[]` | | Only consider package paths matching these patterns ([see details](#scoping)) |
-| `tag` | `string` | see notes | npm `dist-tag` when publishing. Defaults to `defaultNpmTag` or `'latest'` (npm does NOT allow publishing packages without a `dist-tag`). Does not create a corresponding git tag. |
-| `transform` | [`TransformOptions`][4] | | Transform loaded change-file information in memory. |
+| `tag` | `string` | `defaultNpmTag` or `'latest'` | Package npm `dist-tag` when published (does not create a corresponding git tag) |
 
-[1]: https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangeFileOptions.ts
-[2]: https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangelogOptions.ts
-[3]: ../concepts/groups#version-groups
-[4]: https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts
-[5]: #specifying-the-target-branch-and-remote
-[6]: #glob-matching
+### Publishing and git updates
+
+<!-- prettier-ignore -->
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `bump` | `boolean` | `true` | Whether the `publish` command should bump package versions (disabling this is an advanced workflow, not a dry-run) |
+| `commitMessage` | `(options, packageInfos, bumpInfo?) => string \| undefined` | | Customize the commit message for the `change` and `publish` commands. For `publish`, this is overridden by the `--message` CLI option, and receives the post-bump `packageInfos` and `bumpInfo`. |
+| `concurrency` | `number` | `1` | Maximum concurrency for write operations, such as npm publish and hook calls, respecting dependency order (see also `npmReadConcurrency`) |
+| `getGitTag` | `(pkg, defaultTag) => string \| string[] \| null` | | Get custom package-specific git tag(s); return `null` to skip tagging a package. `defaultTag` includes the package name and version (e.g. `foo_v1.0.1`). Tags differing from `defaultTag` are force-pushed to update existing remote tags if needed. |
+| `gitTags` | `boolean` | `true` | Whether to create git tags for published package versions (e.g. `foo_v1.0.1`). `getGitTag` can override this per package. |
+| `hooks` | [`HooksOptions`](#hooksoptions) | | Run lifecycle callbacks at specific release phases |
+| `publish` | `boolean` | `true` | Whether the `publish` command should publish to npm (disabling this has no impact on git updates) |
+| `push` | `boolean` | `true` | Whether the `publish` command should commit, tag, and push to the remote git branch (disabling this has no impact on npm publishing) |
+
+#### HooksOptions
+
+The `hooks` option provides lifecycle callbacks that are run during the bumping and publishing process. Available hooks include `prebump`, `postbump`, `prepublish`, `postpublish`, and `precommit`. See the [`HooksOptions` source][BeachballOptions] for details. <!-- the hook descriptions are complex and shouldn't be repeated here -->
+
+## Package config
+
+Package-level options are set under the `beachball` key in a package's `package.json`. For example:
+
+```json
+{
+  "name": "foo",
+  "version": "1.0.0",
+  "beachball": {
+    "disallowedChangeTypes": null
+  }
+}
+```
+
+**Only the following options are supported.** See [precedence](#precedence) for interaction with repo options. You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
+
+<!-- prettier-ignore -->
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `disallowedChangeTypes` | `ChangeType[] \| null` | | Disallowed [change types][change-types] specifically for this package |
+| `tag` | `string` | `defaultNpmTag` or `'latest'` | Package npm `dist-tag` when published (does not create a corresponding git tag) |
+| `defaultNpmTag` | `string` | `'latest'` | Fallback npm `dist-tag` (npm does **not** allow publishing packages without a `dist-tag`) |
+| `gitTags` | `boolean` | `true` | Whether to create a git tag for this package (e.g. `foo_v1.0.1`). Can be overridden by `getGitTags`. |
+| `shouldPublish` | `false \| undefined` | | **Advanced use only:** set to `false` if this package should **not** be published to npm, but you still want it to require change files and receive version bumps, changelog generation, and git tags during the publish process. (In most cases you should use `private: true` in `package.json` instead. This setting is ignored for a package with `private: true`, and **cannot** be used to force npm publishing.) |
+
+## Implementation notes
 
 ### Glob matching
 
-Glob matching is implemented using Node's built-in glob support, which is based on [`minimatch`](https://www.npmjs.com/package/minimatch) with [these options](https://github.com/nodejs/node/blob/6a3d80fb49c50494fe987a22708634ce720e9272/lib/internal/fs/glob.js#L112) and supports most glob syntax.
+Glob matching is implemented using Node's built-in glob support, which is based on [`minimatch`](https://www.npmjs.com/package/minimatch) with [the options in this file](https://github.com/nodejs/node/blob/main/lib/internal/fs/glob.js) and supports most glob syntax.
 
 - Patterns are relative to the repo or project root.
-- Patterns should use forward slashes.
+- Patterns must use **forward slashes** as directory separators.
+- Patterns without a `/` will match against filenames at any depth.
 - Case-sensitive matching behavior varies by OS, so it's best to ensure the patterns follow the actual casing used by files.
 - Unless otherwise noted (such as for `scope`), using gitignore-style negated patterns to modify previous matches is not supported.
 
@@ -118,10 +216,9 @@ The `scope` option allows limiting which packages are considered. You can set it
 
 This option takes a list of patterns which are matched against package paths. Patterns are relative to the monorepo root and should use forward slashes. Negations **are** supported, similar to how gitignore works.
 
-Example: with this config, `beachball` will only consider packages under `packages/foo` (excluding `packages/foo/bar`).
+Example: with this config, Beachball will only consider packages under `packages/foo` (excluding `packages/foo/bar`).
 
 ```json
-// in beachball.config.js or root package.json "beachball"
 {
   "scope": ["packages/foo/*", "!packages/foo/bar"]
 }
@@ -129,7 +226,9 @@ Example: with this config, `beachball` will only consider packages under `packag
 
 On the command line, this could be specified as `--scope 'packages/foo/*' --scope '!packages/foo/bar'` (don't forget the quotes!).
 
-> Note: if you have multiple sets of packages in the repo with different scopes, `groupChanges` is not supported.
+:::warning
+If you use `scope` options to separately publish multiple sets of packages in the repo, `groupChanges` is not supported (see [issue #609](https://github.com/microsoft/beachball/issues/609)).
+:::
 
 ### Specifying the target branch and remote
 
@@ -185,27 +284,8 @@ All the fallback logic involves git operations, so especially in large repos, it
 - For **GitHub repos** which accept contributions from **forks**, remember that not all contributors use the same remote names. So it's recommended to set `package.json` `repository`, and set `branch` in the Beachball config **without a remote name**.
 - For **Azure DevOps repos** where forking is not used, it's probably safe to include the remote name in the `branch` setting (e.g., `origin/main`).
 
-## Package options
-
-Package-level options are set under the `beachball` key in a package's `package.json`. For example:
-
-```json
-{
-  "name": "foo",
-  "version": "1.0.0",
-  "beachball": {
-    "disallowedChangeTypes": null
-  }
-}
-```
-
-**Only the following options are supported.** See [precedence](#precedence) for interaction with repo options. You can use the [`beachball config`](./cli/config) command to inspect effective configuration values.
-
-<!-- prettier-ignore -->
-| Option | Type | Default | Description |
-| ------ | ---- | ------- | ----------- |
-| `disallowedChangeTypes` | `ChangeType[] \| null` | | Restrict allowed change types; version groups have their own restrictions. |
-| `tag` | `string` | `defaultNpmTag` | npm dist-tag, not a git tag. An empty value falls back to `defaultNpmTag` or `'latest'`. |
-| `defaultNpmTag` | `string` | `'latest'` | Fallback npm dist-tag. npm publication always uses a dist-tag. |
-| `gitTags` | `boolean` | `true` | Create version tags such as `foo_v1.0.1`; `getGitTag` can override this per package. |
-| `shouldPublish` | `false \| undefined` | | Skip npm publish/pack while retaining change files, version bumps, tags, and changelogs. Normally use `private: true` instead. |
+[version-groups]: ../concepts/groups#version-groups
+[BeachballOptions]: https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts
+[branch]: #specifying-the-target-branch-and-remote
+[large-repos]: ../guides/large-repos
+[change-types]: ../concepts/change-types

@@ -2,7 +2,7 @@ import { viteBundler } from '@vuepress/bundler-vite';
 import { markdownChartPlugin } from '@vuepress/plugin-markdown-chart';
 import { redirectPlugin } from '@vuepress/plugin-redirect';
 import { searchPlugin } from '@vuepress/plugin-search';
-import { defaultTheme } from '@vuepress/theme-default';
+import { classicTheme } from '@vuepress/theme-classic';
 import path from 'node:path';
 import { defineUserConfig } from 'vuepress';
 
@@ -27,18 +27,23 @@ const pageMoves = {
   '/cli/sync': '/reference/cli/sync',
 };
 
+/** Work around classic rc.142 skipping headings for string or non-canonical links. */
+const sidebarPages = (links: string[]) => links.map(link => ({ link: `${link}.html` }));
+
 export default defineUserConfig({
   title: 'beachball',
   description: 'The Sunniest Semantic Version Bumper',
   base: '/beachball/',
   bundler: viteBundler({
     viteOptions: {
+      // Bundle the helper so Vite resolves its generated @temp sidebar import during SSR.
+      ssr: { noExternal: ['@vuepress/theme-helper'] },
       optimizeDeps: {
         include: ['mermaid'],
       },
     },
   }),
-  theme: defaultTheme({
+  theme: classicTheme({
     contributors: false, // don't show contributors on each page
     themePlugins: {
       backToTop: false, // was causing jumping
@@ -58,12 +63,16 @@ export default defineUserConfig({
         {
           text: 'Overview',
           collapsible: false,
-          children: ['/v2/overview/getting-started', '/v2/overview/installation', '/v2/overview/configuration'],
+          children: sidebarPages([
+            '/v2/overview/getting-started',
+            '/v2/overview/installation',
+            '/v2/overview/configuration',
+          ]),
         },
         {
           text: 'Concepts',
           collapsible: false,
-          children: [
+          children: sidebarPages([
             '/v2/concepts/bump-algorithm',
             '/v2/concepts/change-files',
             '/v2/concepts/change-types',
@@ -71,12 +80,12 @@ export default defineUserConfig({
             '/v2/concepts/ci-integration',
             '/v2/concepts/ai-integration',
             '/v2/concepts/large-repos',
-          ],
+          ]),
         },
         {
           text: 'CLI commands',
           collapsible: false,
-          children: [
+          children: sidebarPages([
             '/v2/cli/options',
             '/v2/cli/bump',
             '/v2/cli/change',
@@ -84,42 +93,42 @@ export default defineUserConfig({
             '/v2/cli/config',
             '/v2/cli/publish',
             '/v2/cli/sync',
-          ],
+          ]),
         },
       ],
       '/': [
-        '/overview',
+        { link: '/overview.html' },
         {
           text: 'Guides',
           collapsible: true,
-          children: [
+          children: sidebarPages([
             '/guides/installation',
             '/guides/change-files',
             '/guides/pr-validation',
             '/guides/publishing',
             '/guides/large-repos',
             '/guides/ai-integration',
-          ],
+          ]),
         },
         {
           text: 'Concepts',
           collapsible: true,
-          children: [
+          children: sidebarPages([
             '/concepts/change-types',
             '/concepts/groups',
             '/concepts/bump-algorithm',
             '/concepts/publish-algorithm',
-          ],
+          ]),
         },
         {
           text: 'Reference',
           collapsible: true,
           children: [
-            '/reference/configuration',
+            { link: '/reference/configuration.html' },
             {
               text: 'CLI commands',
               link: '/reference/cli/',
-              children: [
+              children: sidebarPages([
                 '/reference/cli/bump',
                 '/reference/cli/change',
                 '/reference/cli/check',
@@ -127,12 +136,12 @@ export default defineUserConfig({
                 '/reference/cli/migrate',
                 '/reference/cli/publish',
                 '/reference/cli/sync',
-              ],
+              ]),
             },
-            '/reference/auth-helper',
+            { link: '/reference/auth-helper.html' },
           ],
         },
-        '/upgrading-to-v3',
+        { link: '/upgrading-to-v3.html' },
       ],
     },
   }),

@@ -6,7 +6,9 @@ category: doc
 
 # Publish algorithm
 
-The [`publish`](../reference/cli/publish) command is designed to run steps in an order that minimizes the chances of mid-publish failure by doing validation upfront.
+The [`publish`](../reference/cli/publish) command is designed to run steps in an order that minimizes the chances of mid-publish failure by doing validation upfront. It's also uniquely designed for the needs of a very large, high-traffic repo which will be slow to publish and is very likely to have additional PRs merged while publishing runs.
+
+Beachball was historically designed with the assumption that a **single** `beachball publish` run is responsible for bumping versions locally, publishing to npm, and pushing directly back to git (overriding branch policies). It's possible to split this workflow into separate steps, but doing so requires careful handling of version consistency and merge conflicts.
 
 `beachball publish` performs the following steps:
 
