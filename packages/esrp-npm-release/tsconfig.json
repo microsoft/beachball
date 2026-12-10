@@ -2,7 +2,6 @@
   "extends": "@microsoft/beachball-scripts/config/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
-    "resolveJsonModule": true,
     "moduleResolution": "bundler",
     "module": "esnext"
   },

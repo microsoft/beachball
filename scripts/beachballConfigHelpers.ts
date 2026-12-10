@@ -52,6 +52,28 @@ export const postbumpHook: PostbumpHook = (packagePath, name, version) => {
   }
 };
 
+/**
+ * Matches the used parameters of the `prepublish` hook from `BeachballOptions`, but can't reference it directly.
+ */
+type PrepublishHook = (packagePath: string, name: string, version: string) => void;
+
+/** Stamp the ESRP bundle with the post-bump version before publishing or packing. */
+export const prepublishHook: PrepublishHook = (packagePath, name, version) => {
+  if (name !== '@microsoft/esrp-npm-release') {
+    return;
+  }
+
+  const bundlePath = path.join(packagePath, 'dist/index.mjs');
+  const placeholder = 'ESRP_TOOL_VERSION_NUMBER';
+  const content = fs.readFileSync(bundlePath, 'utf8');
+  if (!content.includes(placeholder)) {
+    throw new Error(`Could not find ${placeholder} in ${bundlePath}`);
+  }
+
+  console.log(`Updating ${bundlePath} to version ${version}`);
+  fs.writeFileSync(bundlePath, content.replaceAll(placeholder, version));
+};
+
 /** Update version in SKILL.md */
 const updateSkillMd: PostbumpHook = (packagePath, name, version) => {
   const skillMdPath = path.join(packagePath, 'beachball-change-file/SKILL.md');

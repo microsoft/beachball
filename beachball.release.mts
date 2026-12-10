@@ -1,6 +1,6 @@
-// @ts-check
-
-const { getGitTag, postbumpHook } = require('./scripts/beachballConfigHelpers.ts');
+import type { BeachballConfig } from './packages/beachball/src/index.ts';
+import baseConfig from './beachball.config.mts';
+import { getGitTag, postbumpHook, prepublishHook } from './scripts/beachballConfigHelpers.ts';
 
 // This config file is used for publish/canary
 
@@ -9,9 +9,8 @@ const isCanary = process.argv.includes('canary');
 
 const prereleasePackages = ['beachball', 'p-graph'];
 
-/** @type {Partial<import('./packages/beachball/src/types/BeachballOptions').BeachballOptions>}*/
-const config = {
-  ...require('./beachball.config.js'),
+export default {
+  ...baseConfig,
 
   // TODO (release): remove
   // Separate prerelease and non-prerelease packages
@@ -24,11 +23,8 @@ const config = {
 
   // Disable fetching to ensure split publish/bump uses the same commits
   fetch: false,
-  verbose: true,
 
   getGitTag,
 
-  hooks: { postbump: postbumpHook },
-};
-
-module.exports = config;
+  hooks: { postbump: postbumpHook, prepublish: prepublishHook },
+} satisfies BeachballConfig;

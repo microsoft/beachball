@@ -8,7 +8,6 @@
 // This file owns the only direct touchpoints with `process.env` and `process.exit` in the
 // package; the actual orchestration lives in `runRelease` so it can be unit-tested.
 
-import packageJson from '../package.json' with { type: 'json' };
 import { runRelease } from './runRelease.ts';
 import { getEnvOptions } from './utils/getEnvOptions.ts';
 import { Logger } from './utils/Logger.ts';
@@ -18,7 +17,8 @@ const logger = new Logger();
 
 try {
   if (process.argv.includes('--version')) {
-    logger.log(packageJson.version);
+    // Replaced with the bumped version by the Beachball prepublish hook.
+    logger.log('ESRP_TOOL_VERSION_NUMBER');
   } else {
     await runRelease({ env: getEnvOptions(), logger });
   }

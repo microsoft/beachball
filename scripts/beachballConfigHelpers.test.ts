@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getActionTags, getGitTag, normalPackages, postbumpHook } from './beachballConfigHelpers.ts';
+import { getActionTags, getGitTag, normalPackages, postbumpHook, prepublishHook } from './beachballConfigHelpers.ts';
 
 describe('getActionTags', () => {
   it('strips the action prefix and builds exact + major tags', () => {
@@ -52,6 +52,47 @@ describe('getGitTag', () => {
     expect(() => getGitTag({ name: 'foo', version: '3.0.0' }, 'foo_v3.0.0')).toThrow(
       'Unhandled package "foo" in custom getGitTag'
     );
+  });
+});
+
+describe('prepublishHook', () => {
+  let readFileSync: jest.SpiedFunction<typeof fs.readFileSync>;
+  let writeFileSync: jest.SpiedFunction<typeof fs.writeFileSync>;
+
+  beforeAll(() => {
+    readFileSync = jest.spyOn(fs, 'readFileSync');
+    writeFileSync = jest.spyOn(fs, 'writeFileSync');
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  beforeEach(() => {
+    readFileSync.mockReturnValue('logger.log("ESRP_TOOL_VERSION_NUMBER");');
+    writeFileSync.mockImplementation(() => undefined);
+  });
+
+  it('does nothing for other packages', () => {
+    prepublishHook('/some/path', 'beachball', '3.0.0');
+
+    expect(readFileSync).not.toHaveBeenCalled();
+    expect(writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it('stamps the bundle with the post-bump version', () => {
+    const packagePath = path.resolve('/repo/packages/esrp-npm-release');
+    prepublishHook(packagePath, '@microsoft/esrp-npm-release', '0.2.0-beta.1');
+
+    expect(readFileSync).toHaveBeenCalledWith(path.join(packagePath, 'dist/index.mjs'), 'utf8');
+    expect(writeFileSync).toHaveBeenCalledWith(path.join(packagePath, 'dist/index.mjs'), 'logger.log("0.2.0-beta.1");');
+  });
+
+  it('fails without modifying the bundle if the placeholder is missing', () => {
+    readFileSync.mockReturnValueOnce('logger.log("0.1.7");');
+    const packagePath = path.resolve('/repo/packages/esrp-npm-release');
+
+    expect(() => prepublishHook(packagePath, '@microsoft/esrp-npm-release', '0.2.0')).toThrow(
+      `Could not find ESRP_TOOL_VERSION_NUMBER in ${path.join(packagePath, 'dist/index.mjs')}`
+    );
+    expect(writeFileSync).not.toHaveBeenCalled();
   });
 });
 
