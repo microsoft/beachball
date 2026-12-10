@@ -49,7 +49,7 @@
     "husky": "^9.0.0",
     "jest": "^30.0.0",
     "lage": "^2.15.0",
-    "lint-staged": "^16.0.0",
+    "lint-staged": "^17.0.0",
     "prettier": "~3.10.0",
     "syncpack": "^15.0.0",
     "ts7": "catalog:dev",
