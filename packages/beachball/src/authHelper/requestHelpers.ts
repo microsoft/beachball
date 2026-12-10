@@ -1,3 +1,4 @@
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { BeachballError } from '../types/BeachballError';
 
 export const defaultGitHubApiUrl = 'https://api.github.com';
@@ -25,7 +26,7 @@ export async function retryTransient<T>(operation: () => Promise<T>): Promise<T>
         throw error;
       }
       const timeout = 2 ** attempt * 1000;
-      await new Promise(resolve => setTimeout(resolve, timeout));
+      await setTimeoutPromise(timeout);
     }
   }
 }

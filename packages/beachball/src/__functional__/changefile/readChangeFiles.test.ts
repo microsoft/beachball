@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jes
 import { initMockLogs, removeTempDir, updateJson } from '@microsoft/beachball-test-utilities';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import * as workspaceTools from 'workspace-tools';
 import { generateChangeFiles, getChangeFiles } from '../../__fixtures__/changeFiles';
 import { createTestFileStructureType } from '../../__fixtures__/createTestFileStructureType';
@@ -64,7 +65,7 @@ describe('readChangeFiles', () => {
 
     generateChangeFiles(['bar'], options);
     // Wait slightly to ensure the mtime is different for sorting
-    await new Promise(resolve => setTimeout(resolve, 5));
+    await setTimeoutPromise(5);
     generateChangeFiles(['foo'], options);
 
     // Include a basic check reading from disk to verify generateChangeFiles worked

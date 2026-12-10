@@ -2,7 +2,7 @@
   "compilerOptions": {
     "noEmit": true,
     "strict": true,
-    "lib": ["es2024", "dom"],
+    "lib": ["es2025", "dom"],
     "module": "preserve", // handled by vite
     "moduleResolution": "bundler",
     "types": ["node"]

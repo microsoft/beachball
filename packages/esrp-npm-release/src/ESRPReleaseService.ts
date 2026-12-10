@@ -7,6 +7,7 @@ import {
   type UserDelegationKey,
 } from '@azure/storage-blob';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { getAadToken, type AccessToken, type GetAadTokenParams } from './auth/getAadToken.ts';
 import { getKeyAndCertificatesFromPFX } from './auth/signing.ts';
 import {
@@ -305,7 +306,7 @@ export class ESRPReleaseService {
     let releaseStatus: ReleaseResultMessage | undefined;
     let lastLoggedStatus: string | undefined;
     for (let i = 0; i < 720; i++) {
-      await new Promise(c => setTimeout(c, 5000));
+      await setTimeoutPromise(5000);
 
       try {
         // AAD client-credential tokens are typically valid for ~1 hour. Since polling can run
