@@ -1,6 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Update dependency @yarnpkg/core to v4.9.3",
-  "packageName": "@microsoft/beachball-yarn-plugin-npmrc",
-  "email": "elcraig@microsoft.com"
-}

@@ -1,8 +1,16 @@
 # Change Log - @microsoft/beachball-yarn-plugin-engines
 
-<!-- This log was last generated on Fri, 30 Oct 2026 22:53:28 GMT and should not be manually modified. -->
+<!-- This log was last generated on Thu, 10 Dec 2026 01:55:37 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.3
+
+Thu, 10 Dec 2026 01:55:37 GMT
+
+### Patches
+
+- Update dependency @yarnpkg/core to v4.9.3 (elcraig@microsoft.com)
 
 ## 0.3.2
 

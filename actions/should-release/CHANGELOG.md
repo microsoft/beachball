@@ -1,8 +1,16 @@
 # Change Log - @microsoft/beachball-action-should-release
 
-<!-- This log was last generated on Fri, 30 Oct 2026 22:53:28 GMT and should not be manually modified. -->
+<!-- This log was last generated on Thu, 10 Dec 2026 01:55:37 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 3.1.7
+
+Thu, 10 Dec 2026 01:55:37 GMT
+
+### Patches
+
+- Update bundled dependencies to improve brace expansion handling. (5864305+ecraig12345@users.noreply.github.com)
 
 ## 3.1.6
 
