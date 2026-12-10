@@ -3317,7 +3317,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@yarnpkg/core@npm:4.9.3":
+"@yarnpkg/core@npm:^4.9.3":
   version: 4.9.3
   resolution: "@yarnpkg/core@npm:4.9.3"
   dependencies:
