@@ -8,6 +8,12 @@ Beachball automates semantic version bumping, changelog generation, and npm publ
 - Use a supported Node version from [package.json](./package.json). TypeScript files can run directly with `node` without extra flags. The `beachball` and `p-graph` packages output CommonJS; other packages use ESM.
 - `main` targets Beachball v3 (alpha) and allows breaking changes. `v2` is the stable release branch; non-breaking changes should target `v2`.
 
+## Compatibility
+
+Be conservative in designing new APIs and in any changes to the bump/publish algorithm. Very large repositories may depend on even undocumented behavior, so identify compatibility risks before changing existing behavior and preserve it unless the change is intentional. Cover affected behavior with focused regression tests. Explicitly flag breaking changes and document migration steps.
+
+The implementation details of `updateRelatedChangeType` are extremely performance-sensitive. Be careful and conservative in any changes to logic in that function, `bumpInMemory`, and `publish`.
+
 ## Where to work
 
 See [README.md](./README.md) for the package and tooling overview.
