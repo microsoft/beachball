@@ -14,6 +14,8 @@ The `config` command has two subcommands: `get` and `list`. (There's no plan to 
 
 Get the value of a specific config setting. Use dot notation to get a nested setting. If the setting can be overridden per-package or per-group, any overrides are also shown.
 
+Run `beachball config get --help` to see the full list of options.
+
 ```bash
 $ beachball config get branch
 # "origin/main"

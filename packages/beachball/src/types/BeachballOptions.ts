@@ -200,11 +200,9 @@ export interface RepoOptions {
    */
   fetch: boolean;
   /**
-   * Currently only for `bump`/`publish`:
-   * Consider change files since this git ref (branch name, commit SHA, etc).
+   * Consider change files modified between this git ref and HEAD.
+   * For `change`/`check`, only affects change-file validation; package change detection still uses `branch`.
    */
-  // This probably should not be specific to bump/publish, but the initial implementation didn't
-  // add any related logic to change/check...
   fromRef?: string;
   /**
    * Whether to generate changelog files.
@@ -242,7 +240,7 @@ export interface RepoOptions {
   /** Custom pre/post publish actions */
   hooks?: HooksOptions;
   /**
-   * Ignore changes in these files matching these glob patterns.
+   * Ignore changes in files matching these glob patterns.
    * - Patterns are relative to the repo root and should use forward slashes.
    * - Patterns without a `/` will match against filenames at any depth.
    * - Negations are not supported.
@@ -350,7 +348,7 @@ export interface RepoOptions {
   transform?: TransformOptions;
   /** Put multiple changes in a single changefile */
   groupChanges?: boolean;
-  /** For shallow clones only: Depth of git history to consider when doing fetch */
+  /** For shallow clones only: Depth of git history to consider when fetching */
   depth?: number;
 }
 
@@ -499,16 +497,18 @@ export interface HooksOptions {
 
 export interface TransformOptions {
   /**
-   * Runs for each of the filtered change files.
+   * Runs for each change file after reading them from disk.
    *
-   * This allows for adding or editing information to the change files
-   * without having to modify anything on the disk.
+   * This allows for adding or editing information in the change files without modifying them on disk.
    */
   changeFiles?: (
     changeInfo: ChangeInfo | ChangeInfoMultiple,
     changeFilePath: string,
     context: {
-      /** The beachball command that is being run when this transform is invoked. Can be used to selectively run the transform on a specific beachball command like "beachball change" */
+      /**
+       * The beachball command that is being run when this transform is invoked, e.g. `"change"`.
+       * Can be used to selectively run the transform on a specific beachball command.
+       */
       command: string;
     }
   ) => ChangeInfo;

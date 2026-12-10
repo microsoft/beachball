@@ -75,9 +75,7 @@ export function readChangeFiles(
     // Transform the change files, if the option is provided
     if (options.transform?.changeFiles) {
       try {
-        changeInfo = options.transform?.changeFiles(changeInfo, changeFilePath, {
-          command,
-        });
+        changeInfo = options.transform?.changeFiles(changeInfo, changeFilePath, { command });
       } catch (e) {
         console.warn(`Error transforming ${changeFilePath}: ${e}`);
         continue;

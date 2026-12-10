@@ -5,7 +5,7 @@ import { withBase } from 'vuepress/client';
 import { useVersionPaths } from '../composables/useVersionPaths';
 
 const { counterpartPath, isV2 } = useVersionPaths();
-const migrationGuideLink = withBase('/overview/v3-migration.html');
+const migrationGuideLink = withBase('/upgrading-to-v3.html');
 const counterpartLink = computed(() => withBase(counterpartPath.value));
 </script>
 

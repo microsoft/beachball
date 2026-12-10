@@ -1,4 +1,4 @@
-import { useNavbarConfig as useDefaultNavbarConfig, type NavbarItem } from '@vuepress/theme-default/client';
+import { useNavbarConfig as useDefaultNavbarConfig, type NavbarItem } from '@vuepress/theme-classic/client';
 import { computed, type ComputedRef } from 'vue';
 
 import { useVersionPaths } from './useVersionPaths';

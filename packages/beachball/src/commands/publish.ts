@@ -11,6 +11,11 @@ import { checkNpmAuthEnvPassthrough } from '../packageManager/npmAuthEnvPassthro
 
 /**
  * Potentially bump, publish, and push package changes depending on options.
+ *
+ * **WARNING:** This publish process is designed around a large, high-traffic repo which is very
+ * likely to be slow to publish, and to have additional PRs merged while publishing runs.
+ * This is why it's necessary to have multiple phases, retries, and merge conflict handling.
+ *
  * @param context Command context from `validate()`
  */
 export async function publish(options: BeachballOptions, context: CommandContext): Promise<void> {
@@ -94,7 +99,7 @@ export async function publish(options: BeachballOptions, context: CommandContext
   }
 
   // Step 2.
-  // - reset, fetch latest from origin/master (to ensure less chance of conflict),
+  // - reset, fetch latest from origin/master (to ensure less chance of conflict--see function comment),
   //   then bump on disk again + commit
   if (shouldBumpAndPush) {
     // this does its own section logging

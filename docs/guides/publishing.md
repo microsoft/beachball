@@ -5,20 +5,28 @@ tags:
 category: doc
 ---
 
-# CI integration
+# Publishing packages
 
 There are two parts to CI integration with `beachball`:
 
-1. [Add a PR build step](./change-files#validating-change-files) to call `beachball check` to validate that change files are included.
+1. [Add a PR build step](./pr-validation) to call `beachball check` to validate that change files are included with each PR.
 2. Add a release build step to call `beachball publish` to publish to npm and push back to git (this page).
 
 To automate the bumping of package versions based on change files, you'll need to configure your release workflow/pipeline so that `beachball publish` has write access to the git repo and npm registry. The exact steps will vary between CI systems, but general concepts as well as steps for some common setups are outlined below.
 
+Also see the [publish algorithm](../concepts/publish-algorithm) for full steps performed by the `publish` command, and the [failure recovery guide](./publish-recovery) in case something goes wrong.
+
+:::note
+Beachball was historically designed with the assumption that a **single** `beachball publish` run is responsible for bumping versions locally, publishing to npm, and pushing directly back to git (overriding branch policies). It's possible to split this workflow into separate steps, but this page currently covers the traditional workflow.
+:::
+
 ## Setting options for publishing
 
-> ⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+:::tip
+⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+:::
 
-Most [`beachball publish` options](../cli/publish#options) such as `--access` and `--registry` can be set in the [`beachball` config](../overview/configuration) if they don't interfere with other commands. As of v3, `commitMessage` can also be used to customize `--message` for publish. For example:
+Most [`beachball publish` options](../reference/cli/publish#options) such as `--access` and `--registry` can be set in the [`beachball` config](../reference/configuration) if they don't interfere with other commands. As of v3, `commitMessage` can also be used to customize `--message` for publish. For example:
 
 ```js
 /** @type {Partial<import('beachball').RepoOptions>} */
@@ -49,7 +57,11 @@ If using personal access tokens for authentication, they should have the minimum
 
 ### npm authentication
 
-> ⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+To authenticate with an npm registry, you can use trusted publishing, a directly-provided token, or credentials stored in your `.npmrc` file.
+
+:::tip
+⚠️ **Beachball v3 respects `.npmrc`**, so in many cases it's no longer necessary to manually provide `registry` or a token. (Exception due to unfinished features as of writing: if `BEACHBALL_NPM_TOKEN` or `--token` is set, you must explicitly set `registry`.)
+:::
 
 #### Trusted publishing (preferred)
 
@@ -88,7 +100,7 @@ The [built-in `GITHUB_TOKEN`](https://docs.github.com/en/actions/security-guides
 - Traditional approach: use a [**fine-grained personal access token**](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token) (PAT) with write permissions for **only** the specific repo, and store it [as a secret](#storing-secrets).
   - The user creating the token must have admin access or permission to bypass branch protection rules.
   - Variant: create a fine-grained PAT with a "machine user" account. Create a new account with an alternate email or [subaddress](https://en.wikipedia.org/wiki/Email_address#Subaddressing) (`+` address), give it contributor permissions to only this repo, and give it permission to bypass rules.
-- New: use a **GitHub app installation token**. For this purpose, an "app" is essentially just an _identity with permissions_; you don't need to define any logic or endpoints. Create a GitHub app, install it in your repo, and give it permission to bypass policies, then use the [`beachball-auth-helper` CLI](./ci-integration/auth-helper) to create a token.
+- New: use a **GitHub app installation token**. For this purpose, an "app" is essentially just an _identity with permissions_; you don't need to define any logic or endpoints. Create a GitHub app, install it in your repo, and give it permission to bypass policies, then use the [`beachball-auth-helper` CLI](../reference/auth-helper) to create a token.
 
 After creating a GitHub token, it can be passed through to `beachball publish` via the `BEACHBALL_GIT_TOKEN` environment variable. For example:
 
@@ -129,14 +141,16 @@ There are a couple of options here:
 
 The exact publishing setup will vary depending on your CI setup, but the overall steps are as follows:
 
+1. If possible, ensure that only one release can be run at a time.
+1. Check out the release branch, install dependencies, build, and run any validation steps.
 1. Ensure the git user name and email are set, or git will reject the commit. Somewhere in your pipeline:
    ```bash
    git config user.name "someone"
    git config user.email "someone@example.com"
    ```
-2. Set up git authentication [using a token](#git-authentication), SSH keys, or some other non-interactive method
-3. [Set up npm authentication](#npm-authentication)
-4. Run `beachball publish`!
+1. Set up git authentication [using a token](#git-authentication), SSH keys, or some other non-interactive method.
+1. [Set up npm authentication](#npm-authentication) and choose the registry and npm dist-tag.
+1. Run `beachball publish` and verify that both npm publication and git updates completed.
 
 ### GitHub repo + GitHub Actions
 
@@ -152,6 +166,10 @@ This sample assumes the following:
 # Publishing on manual trigger only is recommended
 on:
   workflow_dispatch:
+
+# Allow only one release per branch at a time without canceling an in-progress release
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
   publish:
@@ -182,19 +200,26 @@ Here's a sample setup for publishing from a GitHub repo using Azure Pipelines. T
 
 This sample assumes the following:
 
-- A variable group called `Beachball secrets` (set up [as described above](#secrets-azure-pipelines)) with the following secrets:
+- A variable group called `Release secrets` (set up [as described above](#secrets-azure-pipelines)) with the following secrets:
   - `BEACHBALL_NPM_TOKEN`: An npm token with write access to the package(s) and/or scope(s), such as a [fine-grained token for public npm](#token-based-authentication)
   - `BEACHBALL_GIT_TOKEN`: A GitHub fine-grained personal access token with write access ([as described above](#github-repos)).
     - Alternatively, this could be an app installation token configured in an earlier step rather than stored in the key vault.
+- Recommended: Configure an [exclusive lock check](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/approvals?view=azure-devops#exclusive-lock) on a resource to prevent overlapping releases.
+  - If you're using a variable group like `Release secrets`, add the lock under **Approvals and checks** in Azure DevOps.
+  - If multiple pipelines need to use the same variable group, you could use an alternative approach, such as configuring an empty environment for each pipeline and adding the lock to that.
 
 ```yml
 # Publishing on manual trigger only is recommended
 pr: none
 trigger: none
 
+# ONLY if you've configured the exclusive lock check on the variable group (or another resource),
+# this setting prevents concurrent release runs
+lockBehavior: sequential
+
 # This group should only be accessible to the release pipeline
 variables:
-  - group: Beachball secrets
+  - group: Release secrets
 
 steps:
   # ... Other steps to set up repo and prepare for publishing (install, build, test, etc) ...

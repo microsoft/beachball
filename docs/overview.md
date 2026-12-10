@@ -4,7 +4,7 @@ tags:
 category: doc
 ---
 
-# Getting started
+# Overview
 
 ## Why Beachball?
 
@@ -14,9 +14,7 @@ The JavaScript ecosystem moves fast. One reason that this ecosystem is so vibran
 
 ## Beachball workflow
 
-`beachball` fits into your workflow without any extra configuration (by default).
-
-For the workflow, a ~~picture~~ diagram is worth a thousand words, so here it is:
+A typical workflow separates repository setup, package changes, PR validation, and releases:
 
 ```mermaid
 graph TB
@@ -43,11 +41,11 @@ graph TB
   end
 ```
 
-**Inner loop:** As a contributor, when you've made some commits to your branch, run [`beachball change`](../cli/change) to generate change files describing the impact of your changes.
+**Inner loop:** As a contributor to a package in the repository, commit your code changes and [generate change files](./guides/change-files) describing their impact.
 
-**Pull request:** The PR build runs [`beachball check`](../cli/check) to verify change files are included. Your colleagues can review the change file description and type, and easily propose changes if needed. The PR with change files then gets merged to the target branch (e.g. `main`).
+**Pull request:** The PR build runs [`beachball check`](./reference/cli/check) to verify change files are included. Your colleagues can review the change file description and type, and easily propose changes if needed. The PR with change files then gets merged to the target branch (e.g. `main`).
 
-**Publish:** When it's time to release, a maintainer runs [`beachball publish`](../cli/publish), usually [through a continuous integration (CI) system](../concepts/ci-integration). Beachball combines the pending change files to calculate package versions, generates changelogs, publishes packages to npm, and pushes the file updates and version tags to git.
+**Publish:** When it's time to release, a maintainer runs [`beachball publish`](./reference/cli/publish), usually [through a continuous integration (CI) system](./guides/publishing). Beachball combines the pending change files to calculate package versions, generates changelogs, publishes packages to npm, and pushes the file updates and version tags to git.
 
 ## From change files to a release
 
@@ -62,14 +60,14 @@ This example uses the default dependent bumping behavior and no version groups.
 
 ### Record changes across pull requests
 
-Two contributors independently change `foo-colors` and include these [change files](../concepts/change-files) in their PRs:
+Two contributors independently change `foo-colors` and include these [change files](./guides/change-files) in their PRs:
 
 | Pull request  | Package      | Change type | Description                   |
 | ------------- | ------------ | ----------- | ----------------------------- |
 | Add a feature | `foo-colors` | `minor`     | Add a high-contrast palette   |
 | Fix a bug     | `foo-colors` | `patch`     | Correct the muted label color |
 
-The PR build checks that the change files are present, and reviewers verify their descriptions and [change types](../concepts/change-types). After both PRs merge, the change files remain in the repository's `change/` folder until release. Creating and merging them does not itself bump the package versions or publish anything.
+The PR build checks that the change files are present, and reviewers verify their descriptions and [change types](./concepts/change-types). After both PRs merge, the change files remain in the repository's `change/` folder until release. Creating and merging them does not itself bump the package versions or publish anything.
 
 ### Calculate the package versions
 
@@ -82,7 +80,7 @@ Beachball also updates `foo-button`'s dependency on `foo-colors` and, by default
 | `foo-colors` | `1.0.0`        | The combined change type is `minor`                  | `1.1.0`         |
 | `foo-button` | `1.0.0`        | Its dependency on `foo-colors` is updated to `1.1.0` | `1.0.1`         |
 
-The release therefore includes more packages than the contributors directly changed. [Dependent bumping](../concepts/bump-algorithm#dependent-version-bumping) and [version groups](../concepts/groups#version-groups) explain how dependencies and repository policies can expand the set of packages being bumped.
+The release therefore includes more packages than the contributors directly changed. [Dependent bumping](./concepts/bump-algorithm#dependent-version-bumping) and [version groups](./concepts/groups#version-groups) explain how dependencies and repository policies can expand the set of packages being bumped.
 
 ### Publish the release artifacts
 
@@ -96,10 +94,12 @@ With default settings, a successful `beachball publish` produces updates in two 
 
 Both recorded descriptions for `foo-colors` become changelog entries for its `1.1.0` release. Change files are temporary release inputs; changelogs preserve the released changes for package consumers. New PRs then add change files for the next release.
 
-The `publish` command includes version bumping, so maintainers don't need to run `bump` first. Publishing to npm and updating git happen in separate phases; see the [publish algorithm](../cli/publish#publish-algorithm) for the execution details.
+The `publish` command includes version bumping, so maintainers don't need to run `bump` first. Publishing to npm and updating git happen in separate phases; see the [publish algorithm](./concepts/publish-algorithm) for the execution details.
 
 ## Next steps
 
-- **Package contributors:** [Learn more about change files](../concepts/change-files).
-- **Repository maintainers:** [Install `beachball`](./installation) and configure the repository scripts.
-- **Release maintainers:** [Set up CI integration](../concepts/ci-integration) for publishing and pushing updates back to git.
+- **Package contributors:** [Generate and review change files](./guides/change-files).
+- **Repository maintainers:**
+  - [Install Beachball](./guides/installation)
+  - [Add PR validation](./guides/pr-validation).
+  - [Set up publishing](./guides/publishing) for npm releases and git updates.
