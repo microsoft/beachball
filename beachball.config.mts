@@ -1,10 +1,9 @@
-// @ts-check
+import type { BeachballConfig } from './packages/beachball/src/index.ts';
 
-// NOTE: Release-specific settings are in beachball.release.js
+// NOTE: Release-specific settings are in beachball.release.mts
 // (this isn't strictly necessary for all settings, but some cause conflicts)
 
-/** @type {Partial<import('./packages/beachball/src/types/BeachballOptions').RepoOptions>}*/
-const config = {
+export default {
   branch: 'main',
   commit: false,
   ignorePatterns: ['.*', 'eslint.config.*', 'jest.config.*', '**/__*/**'],
@@ -13,6 +12,4 @@ const config = {
   groupChanges: false,
   // TODO (release): change back to major
   disallowedChangeTypes: ['prerelease'],
-};
-
-module.exports = config;
+} satisfies BeachballConfig;
