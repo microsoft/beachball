@@ -63,11 +63,18 @@ export const prepublishHook: PrepublishHook = (packagePath, name, version) => {
     return;
   }
 
-  const bundlePath = path.join(packagePath, 'dist/index.mjs');
+  const sourcePath = path.join(packagePath, 'src/index.ts');
   const placeholder = 'ESRP_TOOL_VERSION_NUMBER';
+  if (!fs.readFileSync(sourcePath, 'utf8').includes(placeholder)) {
+    throw new Error(`Could not find ${placeholder} in ${sourcePath}`);
+  }
+
+  const bundlePath = path.join(packagePath, 'dist/index.mjs');
   const content = fs.readFileSync(bundlePath, 'utf8');
+  // Allow retries after a pack/publish failure without rebuilding an already-stamped bundle.
   if (!content.includes(placeholder)) {
-    throw new Error(`Could not find ${placeholder} in ${bundlePath}`);
+    console.log(`Skipping version stamp for ${bundlePath}: ${placeholder} was already replaced`);
+    return;
   }
 
   console.log(`Updating ${bundlePath} to version ${version}`);

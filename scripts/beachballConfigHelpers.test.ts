@@ -81,17 +81,36 @@ describe('prepublishHook', () => {
     const packagePath = path.resolve('/repo/packages/esrp-npm-release');
     prepublishHook(packagePath, '@microsoft/esrp-npm-release', '0.2.0-beta.1');
 
+    expect(readFileSync).toHaveBeenCalledWith(path.join(packagePath, 'src/index.ts'), 'utf8');
     expect(readFileSync).toHaveBeenCalledWith(path.join(packagePath, 'dist/index.mjs'), 'utf8');
     expect(writeFileSync).toHaveBeenCalledWith(path.join(packagePath, 'dist/index.mjs'), 'logger.log("0.2.0-beta.1");');
   });
 
-  it('fails without modifying the bundle if the placeholder is missing', () => {
+  it('allows retrying with the same version without rewriting the bundle', () => {
+    const packagePath = path.resolve('/repo/packages/esrp-npm-release');
+    let content = 'logger.log("ESRP_TOOL_VERSION_NUMBER");';
+    readFileSync.mockImplementation(file =>
+      file === path.join(packagePath, 'src/index.ts') ? 'logger.log("ESRP_TOOL_VERSION_NUMBER");' : content
+    );
+    writeFileSync.mockImplementation((_file, data) => {
+      content = String(data);
+    });
+
+    prepublishHook(packagePath, '@microsoft/esrp-npm-release', '0.2.0-beta.1');
+    prepublishHook(packagePath, '@microsoft/esrp-npm-release', '0.2.0-beta.1');
+
+    expect(content).toBe('logger.log("0.2.0-beta.1");');
+    expect(writeFileSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails without modifying the bundle if the placeholder is missing from the source', () => {
     readFileSync.mockReturnValueOnce('logger.log("0.1.7");');
     const packagePath = path.resolve('/repo/packages/esrp-npm-release');
 
     expect(() => prepublishHook(packagePath, '@microsoft/esrp-npm-release', '0.2.0')).toThrow(
-      `Could not find ESRP_TOOL_VERSION_NUMBER in ${path.join(packagePath, 'dist/index.mjs')}`
+      `Could not find ESRP_TOOL_VERSION_NUMBER in ${path.join(packagePath, 'src/index.ts')}`
     );
+    expect(readFileSync.mock.calls).toEqual([[path.join(packagePath, 'src/index.ts'), 'utf8']]);
     expect(writeFileSync).not.toHaveBeenCalled();
   });
 });
