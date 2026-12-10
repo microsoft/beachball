@@ -209,9 +209,9 @@ The config file is now **only** resolved at the project root. Support for search
 [changelog-output]: ./reference/configuration#changelog-output
 [dependent-bumping]: ./concepts/bump-algorithm#dependent-version-bumping
 [git-options]: ./reference/configuration#publishing-and-git-updates
-[grouped-changelogs]: ./concepts/groups#grouped-changelogs
+[grouped-changelogs]: ./reference/configuration#changeloggroupoptions
 [hook-options]: ./reference/configuration#hooksoptions
 [npm-authentication]: ./guides/publishing#npm-authentication
 [npm-options]: ./reference/configuration#npm-registry-and-artifacts
 [package-config]: ./reference/configuration#package-config
-[version-groups]: ./concepts/groups#version-groups
+[version-groups]: ./reference/configuration#versiongroupoptions

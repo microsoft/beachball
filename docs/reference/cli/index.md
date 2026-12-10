@@ -48,7 +48,7 @@ Boolean/flag options are enabled with `--someflag` or disabled with `--no-somefl
 | `--no-fetch` | fetching is enabled | skip fetching from the remote |
 | `--change-dir` | `'change'` | name of the directory to store change files |
 | `--scope` | | only consider matching package paths (can be specified multiple times); see [config docs][3] |
-| `--since` | | for `bump` and `publish`, consider change files added since this git ref (branch name, commit SHA) |
+| `--since` | | Consider change files modified since this git ref. For `change`/`check`, only affects change-file validation; changed package detection still uses `branch`. |
 | `--verbose` | | prints additional information to the console |
 
 [1]: ../configuration#specifying-the-target-branch-and-remote

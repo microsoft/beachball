@@ -21,7 +21,7 @@ You can use the [`beachball config`](./cli/config) command to inspect effective 
 
 Values are **not** recursively merged. Arrays such as `disallowedChangeTypes` replace lower-precedence arrays rather than extending them. Use `null` where supported to clear an inherited restriction.
 
-For packages in a [version group](../concepts/groups#version-groups), `disallowedChangeTypes` comes only from the group configuration, even if a CLI value is provided. If the group omits this setting or sets it to `null` or `[]`, no change types are disallowed; repository restrictions are not inherited. Packages in a group must not define a non-null package-level `disallowedChangeTypes` value (including `[]`); configure restrictions on the group instead.
+For packages in a [version group][version-groups], `disallowedChangeTypes` comes only from the group configuration, even if a CLI value is provided. If the group omits this setting or sets it to `null` or `[]`, no change types are disallowed; repository restrictions are not inherited. Packages in a group must not define a non-null package-level `disallowedChangeTypes` value (including `[]`); configure restrictions on the group instead.
 
 ## Repository config
 
@@ -72,8 +72,8 @@ The tables below list the repository config options, grouped by topic. **For the
 | `branch` | `string` | see link | Target/comparison branch, optionally including a remote; [see notes on branch choice][branch] |
 | `depth` | `number` | | For shallow clones only: depth of git history to consider when fetching |
 | `fetch` | `boolean` | `true` | Automatically fetch from git remote before doing git diffs (any command) or publish-branch reconciliation (`publish`) |
-| `fromRef` | `string` | | Consider change files modified since this git ref. For `change`/`check`, only affects change-file validation; package change detection still uses `branch`. |
-| `ignorePatterns` | `string[]` | | Ignore changes in files matching these glob patterns ([glob notes](#glob-matching)) |
+| `fromRef` | `string` | | Consider change files modified since this git ref. For `change`/`check`, only affects change-file validation; changed package detection still uses `branch`. |
+| `ignorePatterns` | `string[]` | | Ignore changes in files matching these glob patterns ([glob notes][glob-matching]) |
 | `scope` | `string[]` | | Only consider package paths matching these patterns ([scoping notes](#scoping)) |
 
 ### Change recording
@@ -86,10 +86,10 @@ The tables below list the repository config options, grouped by topic. **For the
 | `changehint` | `string` | `'Run "beachball change" to create a change file'` | Hint message for when required change files are missing |
 | `commit` | `boolean` | `true` | Commit files created by `change`; if false, stage them instead (does not control `publish` commits) |
 | `disallowedChangeTypes` | `ChangeType[] \| null` | | What [change types][change-types] are disallowed (can be overridden by package and version group) |
-| `groupChanges` | `boolean` | `false` | Write multiple changes to a single change file |
+| `groupChanges` | `boolean` | `false` | Write multiple changes to a single change file ([compare grouping settings][grouping-policies]) |
 | `keepChangeFiles` | `boolean` | `false` | Keep consumed change files on disk after bumping (advanced workflows only) |
 
-### ChangeFileOptions
+#### ChangeFileOptions
 
 See the [`ChangeFileOptions` source](https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangeFileOptions.ts) for full details.
 
@@ -109,6 +109,20 @@ See the [`ChangeFileOptions` source](https://github.com/microsoft/beachball/blob
 | `identifierBase` | `'0' \| '1' \| false` | `'0'` | Start prerelease counters at zero or one, or omit the counter |
 | `prereleasePrefix` | `string \| null` | | Prerelease prefix, e.g. `"beta"`. Note that if this is specified, packages with change type major/minor/patch will be bumped as prerelease instead. |
 
+#### VersionGroupOptions
+
+These options under the `groups` array define version groups. See the [`VersionGroupOptions` source][group-options-source] for full details. See also [grouping policies][grouping-policies] for how version groups differ from other grouping settings, and the [version group example](../concepts/groups#configuring-version-groups) for a complete configuration.
+
+A package cannot belong to multiple version groups. Beachball rejects configurations with overlapping group membership.
+
+<!-- prettier-ignore -->
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `groups[*].name` | `string` | Name of the version group |
+| `groups[*].include` | `string \| string[] \| true` | glob pattern(s) for package paths to include (see [notes on globs][glob-matching]). If `true`, include all packages except those matching `exclude`. |
+| `groups[*].exclude` | `string \| string[]` | glob pattern(s) for package paths to exclude (see [notes on globs][glob-matching]). |
+| `groups[*].disallowedChangeTypes` | `ChangeType[] \| null` | Disallow these change types for the group; see [precedence](#precedence) for inheritance and package-level restrictions. |
+
 ### Changelog output
 
 <!-- prettier-ignore -->
@@ -127,13 +141,25 @@ See the [`ChangelogOptions` source](https://github.com/microsoft/beachball/blob/
 <!-- prettier-ignore -->
 | Field | Type | Default | Description |
 | ----- | ---- | ------- | ----------- |
-| `changelog.groups` | `ChangelogGroupOptions[]` | | Options for grouping packages together in a single changelog; see [changelog group settings](../concepts/groups#grouped-changelogs) for details |
+| `changelog.groups` | [`ChangelogGroupOptions[]`][changelog-groups] | | Options for grouping packages together in a single changelog; see [changelog group settings][changelog-groups] for details |
 | `changelog.maxVersions` | `number` | | Limit the number of versions retained in changelogs (see [large repo perf][large-repos]) |
 | `changelog.includeCommitHashes` | `boolean` | `true` | Include associated change commit hashes in changelog data; disable to avoid those git lookups (see [large repo perf][large-repos]) |
 | `changelog.uniqueFilenames` | `boolean` | `false` | Add a package-name hash to changelog filenames (see [large repo perf][large-repos]); existing files are renamed when enabled |
 | `changelog.renderMainHeader` | `(packageChangelog) => string \| Promise<string>` | | Customize the `CHANGELOG.md` file header |
 | `changelog.renderPackageChangelog` | `(renderInfo) => string \| Promise<string>` | | Use this for full custom rendering of the entire `CHANGELOG.md` section for a package version |
 | `changelog.customRenderers` | `ChangelogRenderers` | | Fine-grained custom renderers for individual parts of `CHANGELOG.md` |
+
+##### ChangelogGroupOptions
+
+These options under the `changelog.groups` array define grouped changelogs. See the [`ChangelogGroupOptions` source][group-options-source] for full details, or the [grouping page](../concepts/groups#grouped-changelogs) for a complete example and the resulting output.
+
+<!-- prettier-ignore -->
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `changelog.groups[*].mainPackageName` | `string` | The main package which a group of changes bubbles up to. |
+| `changelog.groups[*].include` | `string \| string[] \| true` | glob pattern(s) for package paths to include (see [notes on globs][glob-matching]). If `true`, include all packages except those matching `exclude`. |
+| `changelog.groups[*].exclude` | `string \| string[]` | glob pattern(s) for package paths to exclude (see [notes on globs][glob-matching]). |
+| `changelog.groups[*].changelogPath` | `string` | Put the grouped changelog file under this directory. Can be relative to the root, or absolute. |
 
 #### TransformOptions
 
@@ -285,7 +311,11 @@ All the fallback logic involves git operations, so especially in large repos, it
 - For **GitHub repos** which accept contributions from **forks**, remember that not all contributors use the same remote names. So it's recommended to set `package.json` `repository`, and set `branch` in the Beachball config **without a remote name**.
 - For **Azure DevOps repos** where forking is not used, it's probably safe to include the remote name in the `branch` setting (e.g., `origin/main`).
 
-[version-groups]: ../concepts/groups#version-groups
+[version-groups]: #versiongroupoptions
+[changelog-groups]: #changeloggroupoptions
+[grouping-policies]: ../concepts/groups#choosing-a-grouping-policy
+[glob-matching]: #glob-matching
+[group-options-source]: https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/ChangelogOptions.ts
 [BeachballOptions]: https://github.com/microsoft/beachball/blob/main/packages/beachball/src/types/BeachballOptions.ts
 [branch]: #specifying-the-target-branch-and-remote
 [large-repos]: ../guides/large-repos

@@ -81,9 +81,11 @@ A `none` entry still records that a package's changes were considered. It is not
 
 In a monorepo, it's usually recommended to set `groupChanges: true` in your `beachball` config file. This stores the change info for all of a branch's changed packages in a single change file (each entry keeps its own package, type, and description), rather than creating many individual change files.
 
-Grouping the file **does not** group package version bumps or combine their changelogs; those are separate [grouping policies](../concepts/groups).
+The `groupChanges` setting **does not** group package version bumps or combine their changelogs; those are separate [grouping policies](../concepts/groups#choosing-a-grouping-policy).
 
-> Note: `groupChanges` won't work in the rare case that your repo has multiple sets of packages which are published separately using different `scope` options.
+:::note
+`groupChanges` won't work in the rare case that your repo has multiple sets of packages which are published separately using different `scope` options.
+:::
 
 ## Validating change files
 
