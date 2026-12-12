@@ -162,6 +162,7 @@ describe('validate', () => {
 
     await expect(validateWrapper({ validateOptions: { checkChangeNeeded: true } })).rejects.toThrow(BeachballError);
     expect(logs.mocks.error).toHaveBeenCalledWith('ERROR: Change files are needed!');
+    expect(logs.mocks.error).toHaveBeenCalledWith('Run "beachball change" to create a change file');
   });
 
   it('returns changed packages when missing change files are allowed', async () => {

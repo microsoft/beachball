@@ -1,0 +1,6 @@
+{
+  "packageName": "beachball",
+  "type": "patch",
+  "comment": "Write the missing-change-file hint to stderr so it appears in editors that only display stderr on failure.",
+  "email": "8777777+NginxL@users.noreply.github.com"
+}
