@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { createTestFileStructure, initMockLogs, removeTempDir } from '@microsoft/beachball-test-utilities';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { prepareChangelogPaths } from '../../changelog/prepareChangelogPaths';
 
 describe('prepareChangelogPaths', () => {
@@ -172,7 +173,7 @@ describe('prepareChangelogPaths', () => {
       [file2]: 'md 2',
     });
     // ensure different timestamps by waiting 5ms
-    await new Promise(resolve => setTimeout(resolve, 5));
+    await setTimeoutPromise(5);
     fs.writeFileSync(path.join(tempDir, `CHANGELOG-${lastHash}.md`), 'last md');
 
     const paths = prepareChangelogPaths({

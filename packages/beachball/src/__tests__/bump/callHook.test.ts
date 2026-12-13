@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import path from 'node:path';
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import { makePackageInfos } from '../../__fixtures__/packageInfos';
 import { callHook } from '../../bump/callHook';
 import { getPackageGraph } from '../../monorepo/getPackageGraph';
@@ -95,7 +96,7 @@ describe('callHook', () => {
     const callOrder: string[] = [];
     const mockHook = jest.fn<PostbumpHook>(async (_, name) => {
       callOrder.push(`start-${name}`);
-      await new Promise(resolve => setTimeout(resolve, 20));
+      await setTimeoutPromise(20);
       callOrder.push(`end-${name}`);
     });
 
@@ -123,7 +124,7 @@ describe('callHook', () => {
   it('propagates async hook errors with concurrency=1', async () => {
     const mockHook = jest.fn<PostbumpHook>(async (_, name) => {
       if (name === 'pkg2') {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await setTimeoutPromise(0);
         throw new Error('async oh no');
       }
     });
@@ -155,7 +156,7 @@ describe('callHook', () => {
       callOrder.push(`start-${name}`);
       currentConcurrency++;
       maxConcurrency = Math.max(maxConcurrency, currentConcurrency);
-      await new Promise(resolve => setTimeout(resolve, 20));
+      await setTimeoutPromise(20);
       currentConcurrency--;
       callOrder.push(`end-${name}`);
     });
@@ -199,7 +200,7 @@ describe('callHook', () => {
   it('propagates async hook errors with concurrency > 1', async () => {
     const mockHook = jest.fn<PostbumpHook>(async (_, name) => {
       if (name === 'pkg2') {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await setTimeoutPromise(0);
         throw new Error('oh no');
       }
     });

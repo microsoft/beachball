@@ -3,6 +3,10 @@ import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import { initNpmMock } from '../../__fixtures__/mockNpm';
 import { _packageContentTypeAccept, getNpmPackageInfo } from '../../packageManager/getNpmPackageInfo';
 
+jest.mock('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
 jest.mock('../../packageManager/npm');
 
 describe('getNpmPackageInfo (mocked)', () => {

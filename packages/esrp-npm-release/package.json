@@ -14,7 +14,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.23.4"
+    "node": "^24.11.0 || >=26.13.0"
   },
   "files": [
     "bicep",

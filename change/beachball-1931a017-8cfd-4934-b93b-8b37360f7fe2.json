@@ -1,6 +1,6 @@
 {
   "type": "major",
-  "comment": "Require Node **22.23.4** or newer, and use ES2024 syntax in output",
+  "comment": "Require Node **24.11.0** or newer, and use ES2025 syntax in output",
   "packageName": "beachball",
   "email": "elcraig@microsoft.com",
   "dependentChangeType": "patch"

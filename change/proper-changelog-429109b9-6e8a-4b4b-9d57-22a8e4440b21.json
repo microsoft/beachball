@@ -1,0 +1,6 @@
+{
+  "type": "minor",
+  "comment": "Require Node 24",
+  "packageName": "proper-changelog",
+  "email": "elcraig@microsoft.com"
+}

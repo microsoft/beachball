@@ -66,10 +66,7 @@ async function _renderEntries(changeType: ChangeType, renderInfo: PackageChangel
   }
 
   if (renderInfo.isGrouped) {
-    const entriesByPackage: Record<string, ChangelogEntry[]> = {};
-    for (const entry of entries) {
-      (entriesByPackage[entry.package] ??= []).push(entry);
-    }
+    const entriesByPackage = Object.groupBy(entries, entry => entry.package) as Record<string, ChangelogEntry[]>;
 
     // Use a for loop here (not map) so that if renderEntry does network requests, we don't fire them all at once
     const packagesText: string[] = [];

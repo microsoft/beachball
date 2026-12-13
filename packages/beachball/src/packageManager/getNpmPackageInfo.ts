@@ -1,3 +1,4 @@
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import type { NpmOptions } from '../types/NpmOptions';
 import { getNpmAuthEnv, type NpmAuthOptions } from './npmArgs';
 import { npm } from './npm';
@@ -107,7 +108,7 @@ async function fetchPackage(
   registry.pathname = `${registry.pathname.replace(/\/?$/, '/')}${encodeURIComponent(packageName)}/${encodeURIComponent(versionOrTag)}`;
 
   for (let attempt = 0; ; attempt++) {
-    const delay = () => new Promise(resolve => setTimeout(resolve, 2 ** attempt * 100));
+    const delay = () => setTimeoutPromise(2 ** attempt * 100);
 
     let response: Response;
     try {

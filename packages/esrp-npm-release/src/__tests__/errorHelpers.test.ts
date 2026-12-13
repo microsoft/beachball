@@ -1,8 +1,13 @@
 import { RestError } from '@azure/storage-blob';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { MockLogger } from '../__fixtures__/MockLogger.ts';
-import { isRetryableAzureError, isTransientHttpStatus, retryReleaseError } from '../utils/errorHelpers.ts';
 import { ReleaseError } from '../utils/ReleaseError.ts';
+
+jest.unstable_mockModule('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
+const { isRetryableAzureError, isTransientHttpStatus, retryReleaseError } = await import('../utils/errorHelpers.ts');
 
 describe('isTransientHttpStatus', () => {
   it.each([408, 429, 500, 503, 599])('returns true for transient status %s', statusCode => {

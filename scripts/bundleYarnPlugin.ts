@@ -73,7 +73,7 @@ async function bundleSingle(params: { packageName: string; packageRoot: string; 
     format: 'iife',
     globalName: 'plugin',
     platform: 'node',
-    target: 'node22',
+    target: 'node24',
     // log errors, warnings, and a summary (which includes the output file sizes)
     logLevel: 'info',
     minify,

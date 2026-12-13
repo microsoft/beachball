@@ -1,3 +1,4 @@
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises';
 import type {
   ReleaseRequestMessage,
   ReleaseSubmitResponse,
@@ -172,7 +173,7 @@ async function doHttpRequest<TResult>(
 
     // schedule a retry (maximum delay is ~3 seconds)
     const millis = Math.floor(Math.random() * 200 + 50 * Math.pow(1.5, run));
-    await new Promise(c => setTimeout(c, millis));
+    await setTimeoutPromise(millis);
   }
 
   try {

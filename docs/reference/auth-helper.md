@@ -12,7 +12,7 @@ For GitHub App authentication, register and install the app, choose where to sto
 
 ## Prerequisites
 
-- Node 22.23.4 or later
+- Node 24.11.0+ (24.x) or 26.13.0+
 - `beachball` npm package **(does NOT require using other `beachball` features)**
 - For Azure Key Vault signing (`create-github-app-token` `--key-id` option), the `az` Azure CLI must be available and already authenticated
 

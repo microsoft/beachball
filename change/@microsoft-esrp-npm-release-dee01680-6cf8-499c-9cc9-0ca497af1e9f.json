@@ -1,0 +1,6 @@
+{
+  "type": "minor",
+  "comment": "Require Node 24",
+  "packageName": "@microsoft/esrp-npm-release",
+  "email": "elcraig@microsoft.com"
+}

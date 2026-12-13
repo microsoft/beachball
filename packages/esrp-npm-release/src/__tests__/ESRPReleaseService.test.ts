@@ -17,8 +17,13 @@ import {
 import { createMockEsrpHttp } from '../__fixtures__/mockEsrpHttp.ts';
 import { generateTestCert, isOpensslAvailable, type TestCert } from '../__fixtures__/testCert.ts';
 import type * as getAadTokenModule from '../auth/getAadToken.ts';
-import { esrpApiScope } from '../esrpApi/releaseHttp.ts';
 import { ReleaseError } from '../utils/ReleaseError.ts';
+
+jest.unstable_mockModule('node:timers/promises', () => ({
+  setTimeout: (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+}));
+
+const { esrpApiScope } = await import('../esrpApi/releaseHttp.ts');
 
 const mockGetAadToken = jest.fn<typeof getAadTokenModule.getAadToken>();
 jest.unstable_mockModule<typeof getAadTokenModule>('../auth/getAadToken.ts', () => ({
