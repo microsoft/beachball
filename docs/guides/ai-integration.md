@@ -12,15 +12,35 @@ Note that an agent-created change file still needs the same `type` and `descript
 
 ## Installation
 
+Choose either the plugin or the standalone skill; you don't need both.
+
+### Plugin (recommended)
+
+The `beachball` plugin packages the change file skill using the [Agent Plugins](https://docs.github.com/en/copilot/reference/plugin-and-marketplace-reference) format. To install it in GitHub Copilot CLI, register the Beachball marketplace and install the plugin:
+
+```sh
+copilot plugin marketplace add microsoft/beachball
+copilot plugin install beachball@beachball
+```
+
+To update:
+
+```sh
+copilot plugin marketplace update beachball
+copilot plugin update beachball
+```
+
+For other clients that support Agent Plugins, use their plugin installation flow with `microsoft/beachball` as the marketplace repository and `beachball` as the plugin name. If your client doesn't support this plugin format, install the standalone skill instead.
+
 ### GitHub CLI
 
-Install the skill using the [Agent Skills](https://agentskills.io/) format supported by the GitHub CLI:
+As a fallback, install just the skill using the [Agent Skills](https://agentskills.io/) format supported by the GitHub CLI:
 
 ```sh
 gh skill install microsoft/beachball beachball-change-file
 ```
 
-This installs the skill for any compatible AI agent (GitHub Copilot, Claude Code, etc.).
+This installs the standalone skill for compatible AI agents (GitHub Copilot, Claude Code, etc.), without requiring plugin support.
 
 If you want to pin the version, use tags of the format `skill_vX.Y.Z`, e.g.:
 
@@ -36,7 +56,7 @@ gh skill update beachball-change-file
 
 ### Built-in for this repo
 
-If you're working in the beachball repo itself, the skill is available automatically from the `skills/` directory at the repo root.
+If you're working in the beachball repo itself, agents that discover repository skills can use the checked-in `.agents/skills/` link to the skill in `skills/`. No plugin or skill installation is needed.
 
 ### Direct skill link
 

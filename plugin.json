@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "beachball",
+  "description": "Create and validate Beachball change files with AI agents",
+  "homepage": "https://microsoft.github.io/beachball/guides/ai-integration",
+  "repository": "https://github.com/microsoft/beachball",
+  "license": "MIT"
+}

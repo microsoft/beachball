@@ -1,0 +1,5 @@
+{
+  "packageName": "@microsoft/beachball-change-file-skill",
+  "type": "none",
+  "comment": "Document agent plugin installation while retaining standalone skill support"
+}

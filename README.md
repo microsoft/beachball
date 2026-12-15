@@ -14,7 +14,7 @@ A few other dependency-management-related tools are also hosted in this repo for
 
 ### [`beachball-change-file` skill](./skills/beachball-change-file/SKILL.md)
 
-AI agents can't use interactive prompts, so this skill walks them through generating a change file. See [AI integration docs](https://microsoft.github.io/beachball/guides/ai-integration) for details.
+AI agents can't use interactive prompts, so this skill walks them through generating a change file. Install it through the `beachball` agent plugin or as a standalone skill. See [AI integration docs](https://microsoft.github.io/beachball/guides/ai-integration) for details.
 
 ### Packages
 
