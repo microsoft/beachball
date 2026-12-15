@@ -32,6 +32,28 @@ copilot plugin update beachball
 
 For other clients that support Agent Plugins, use their plugin installation flow with `microsoft/beachball` as the marketplace repository and `beachball` as the plugin name. If your client doesn't support this plugin format, install the standalone skill instead.
 
+#### Recommend the plugin in consuming repositories
+
+For repositories that use Beachball, we recommend committing `.github/copilot/settings.json` so contributors can discover and use the plugin. Add the following settings, merging them with any existing marketplaces and plugins:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "beachball": {
+      "source": {
+        "source": "github",
+        "repo": "microsoft/beachball"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "beachball@beachball": true
+  }
+}
+```
+
+VS Code's Local harness shows a plugin recommendation notification when a contributor first sends a chat message. The Copilot harness and Copilot CLI use these settings as repository plugin and marketplace defaults, subject to trust and enterprise policy. See [workspace plugin recommendations](https://code.visualstudio.com/docs/agent-customization/agent-plugins#workspace-plugin-recommendations) for client-specific behavior. Contributors whose clients don't support plugins can use the [standalone skill](#github-cli) instead.
+
 ### GitHub CLI
 
 As a fallback, install just the skill using the [Agent Skills](https://agentskills.io/) format supported by the GitHub CLI:
