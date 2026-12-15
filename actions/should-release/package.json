@@ -21,7 +21,7 @@
   "dependencies": {
     "@actions/core": "^3.0.0",
     "@actions/github": "^9.0.0",
-    "@actions/glob": "^0.7.0"
+    "@actions/glob": "patch:@actions/glob@npm%3A0.7.0#~/.yarn/patches/@actions-glob-npm-0.7.0-3b3349331f.patch"
   },
   "devDependencies": {
     "@microsoft/beachball-scripts": "workspace:^"

@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@microsoft/beachball-scripts": "workspace:^",
-    "@types/semver": "catalog:dev"
+    "@types/semver": "catalog:dev",
+    "tar": "^8.0.2"
   }
 }
