@@ -57,7 +57,15 @@
   },
   "resolutions": {
     "@types/node": "^22.0.0",
+    "@verdaccio/core": "^8.4.1",
+    "@yarnpkg/core/tar": "^8.0.2",
+    "glob@npm:^13.0.0": "^14.0.5",
+    "glob@npm:^13.0.6": "^14.0.5",
     "lodash": "^4.18.1",
+    "minimatch@npm:^10.0.3": "^11.0.8",
+    "minimatch@npm:^10.1.1": "^11.0.8",
+    "minimatch@npm:^10.2.2": "^11.0.8",
+    "minimatch@npm:^10.2.5": "^11.0.8",
     "node-gyp": "ignore:",
     "depcheck/js-yaml": "^5.0.0",
     "@istanbuljs/load-nyc-config/js-yaml": "^5.0.0",
@@ -67,6 +75,10 @@
   },
   "rationale": {
     "resolutions": {
+      "@verdaccio/core": "Upgrade the transitive parent to support minimatch 11's removal of makeRe.",
+      "@yarnpkg/core/tar": "Fix Component Governance alerts requiring tar >=8.0.2; the @yarnpkg/core catalog patch adapts its tar 7 extraction API.",
+      "glob@npm:*": "Upgrade glob 13 consumers to glob 14 for compatibility with minimatch 11.",
+      "minimatch@npm:*": "Fix Component Governance alerts requiring minimatch >=11.0.8 for minimatch 10 consumers without overriding legacy minimatch APIs.",
       "*/js-yaml": "update to get rid of bad nested dep js-yaml v3 => argparse v1 => sprintf-js (js-yaml is not needed in our usage)"
     }
   }
