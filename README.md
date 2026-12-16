@@ -12,9 +12,11 @@ Try it out with `beachball@next`, and see the [migration guide](./docs/upgrading
 
 A few other dependency-management-related tools are also hosted in this repo for easier maintenance.
 
-### [`beachball-change-file` skill](./skills/beachball-change-file/SKILL.md)
+### AI skills
 
-AI agents can't use interactive prompts, so this skill walks them through generating a change file. Install it through the `beachball` agent plugin or as a standalone skill. See [AI integration docs](https://microsoft.github.io/beachball/guides/ai-integration) for details.
+- [`beachball-change-file`](./skills/beachball-change-file/SKILL.md) walks AI agents through generating change files without interactive CLI prompts.
+
+Install through the `beachball` agent plugin or as a standalone skill. See [AI integration docs](https://microsoft.github.io/beachball/guides/ai-integration) for details.
 
 ### Packages
 

@@ -42,8 +42,8 @@ describe('getGitTag', () => {
   });
 
   it('returns tag for skill package', () => {
-    expect(getGitTag({ name: '@microsoft/beachball-change-file-skill', version: '1.0.4' }, 'default')).toBe(
-      'skill_v1.0.4'
+    expect(getGitTag({ name: '@microsoft/beachball-skills', version: '1.0.4' }, 'default')).toBe(
+      'beachball-skills_v1.0.4'
     );
   });
 
@@ -116,18 +116,21 @@ describe('prepublishHook', () => {
 });
 
 describe('postbumpHook', () => {
+  let globSync: jest.SpiedFunction<typeof fs.globSync>;
   let readFileSync: jest.SpiedFunction<typeof fs.readFileSync>;
   let writeFileSync: jest.SpiedFunction<typeof fs.writeFileSync>;
   let consoleLog: jest.SpiedFunction<typeof console.log>;
 
   beforeAll(() => {
     // Spying directly on fs methods seems to work since the tested file is CJS?
+    globSync = jest.spyOn(fs, 'globSync');
     readFileSync = jest.spyOn(fs, 'readFileSync');
     writeFileSync = jest.spyOn(fs, 'writeFileSync');
     consoleLog = jest.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
   beforeEach(() => {
+    globSync.mockReturnValue(['beachball-change-file/SKILL.md']);
     readFileSync.mockImplementation(() => '');
     writeFileSync.mockImplementation(() => undefined);
   });
@@ -210,7 +213,8 @@ describe('postbumpHook', () => {
     );
   });
 
-  it('replaces skill version in SKILL.md frontmatter', () => {
+  it('replaces the shared version in every discovered skill without changing body content', () => {
+    globSync.mockReturnValue(['beachball-change-file/SKILL.md', 'future-skill/SKILL.md']);
     const skillMdContent = `---
 name: beachball-change-file
 description: How to create a Beachball change file. ONLY use this skill when the user asks to generate change files, before pushing a branch, or before creating a PR.
@@ -220,14 +224,32 @@ metadata:
   source: https://github.com/microsoft/beachball/blob/main/skills/beachball-change-file/SKILL.md
 ---
 
-some skill content`;
-    readFileSync.mockReturnValueOnce(skillMdContent);
+some skill content
+  version: 1.0.3`;
+    const futureSkillContent = skillMdContent.replaceAll('beachball-change-file', 'future-skill');
+    readFileSync.mockReturnValueOnce(skillMdContent).mockReturnValueOnce(futureSkillContent);
 
     const skillsPath = path.resolve('/repo/skills');
-    postbumpHook(skillsPath, '@microsoft/beachball-change-file-skill', '1.0.4');
-    expect(writeFileSync).toHaveBeenCalledWith(
-      path.join(skillsPath, 'beachball-change-file/SKILL.md'),
-      skillMdContent.replace('version: 1.0.3', 'version: 1.0.4')
+    postbumpHook(skillsPath, '@microsoft/beachball-skills', '1.0.4');
+    expect(writeFileSync.mock.calls).toEqual([
+      [
+        path.join(skillsPath, 'beachball-change-file/SKILL.md'),
+        skillMdContent.replace('version: 1.0.3', 'version: 1.0.4'),
+      ],
+      [path.join(skillsPath, 'future-skill/SKILL.md'), futureSkillContent.replace('version: 1.0.3', 'version: 1.0.4')],
+    ]);
+  });
+
+  it.each([
+    ['frontmatter', 'in', 'skill without frontmatter'],
+    ['version field in frontmatter', 'of', '---\nname: future-skill\n---\n'],
+  ])('fails if a discovered skill is missing %s', (field, preposition, skillContent) => {
+    globSync.mockReturnValue(['beachball-change-file/SKILL.md', 'future-skill/SKILL.md']);
+    readFileSync.mockReturnValueOnce('---\nmetadata:\n  version: 1.0.3\n---\n').mockReturnValueOnce(skillContent);
+
+    const skillsPath = path.resolve('/repo/skills');
+    expect(() => postbumpHook(skillsPath, '@microsoft/beachball-skills', '1.0.4')).toThrow(
+      `Could not find ${field} ${preposition} ${path.join(skillsPath, 'future-skill/SKILL.md')}`
     );
   });
 });
