@@ -1528,12 +1528,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@microsoft/beachball-change-file-skill@workspace:skills":
-  version: 0.0.0-use.local
-  resolution: "@microsoft/beachball-change-file-skill@workspace:skills"
-  languageName: unknown
-  linkType: soft
-
 "@microsoft/beachball-monorepo@workspace:.":
   version: 0.0.0-use.local
   resolution: "@microsoft/beachball-monorepo@workspace:."
@@ -1576,6 +1570,12 @@ __metadata:
     typescript: "catalog:dev"
     typescript-eslint: "npm:^8.52.0"
     workspace-tools: "catalog:prod"
+  languageName: unknown
+  linkType: soft
+
+"@microsoft/beachball-skills@workspace:skills":
+  version: 0.0.0-use.local
+  resolution: "@microsoft/beachball-skills@workspace:skills"
   languageName: unknown
   linkType: soft
 

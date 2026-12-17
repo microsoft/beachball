@@ -1,4 +1,4 @@
-# Change Log - @microsoft/beachball-change-file-skill
+# Change Log - @microsoft/beachball-skills
 
 <!-- This log was last generated on Sat, 22 Aug 2026 00:26:19 GMT and should not be manually modified. -->
 
