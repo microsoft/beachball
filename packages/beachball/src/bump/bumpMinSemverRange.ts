@@ -43,6 +43,10 @@ export function bumpMinSemverRange(params: {
     return `workspace:${workspaceRange[0]}${newVersion}`;
   }
 
+  if (workspaceRange && semver.valid(workspaceRange)) {
+    return `workspace:${newVersion}`;
+  }
+
   if (currentRange.includes('>')) {
     // Less frequently used, but use the new version as a minimum for this kind of range.
     // more complex understanding of the semver range utility is needed to do more
