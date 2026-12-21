@@ -1,0 +1,6 @@
+{
+  "type": "patch",
+  "comment": "Fix CG Bugs",
+  "packageName": "@microsoft/beachball-yarn-plugin-engines",
+  "email": "dannyvv@microsoft.com"
+}
