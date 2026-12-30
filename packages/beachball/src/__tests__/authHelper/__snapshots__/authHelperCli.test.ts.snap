@@ -28,7 +28,7 @@ By default, the token is written to stdout. With --ci-output-name/CI_OUTPUT_NAME
 
 Tokens expire after one hour. Create them immediately before use and revoke them when finished.
 
-Full setup and examples: https://microsoft.github.io/beachball/concepts/ci-integration/auth-helper"
+Full setup and examples: https://microsoft.github.io/beachball/reference/auth-helper"
 `;
 
 exports[`authHelperCli shows help text for revoke-github-app-token 1`] = `
@@ -42,7 +42,7 @@ Options:
                           "https://api.github.com", env: GITHUB_API_URL)
   -h, --help              display help for command
 
-Full setup and examples: https://microsoft.github.io/beachball/concepts/ci-integration/auth-helper"
+Full setup and examples: https://microsoft.github.io/beachball/reference/auth-helper"
 `;
 
 exports[`authHelperCli shows help text for top level 1`] = `
@@ -60,7 +60,7 @@ Commands:
                                      to a private registry
   help [command]                     display help for command
 
-Full setup and examples: https://microsoft.github.io/beachball/concepts/ci-integration/auth-helper"
+Full setup and examples: https://microsoft.github.io/beachball/reference/auth-helper"
 `;
 
 exports[`authHelperCli shows help text for update-lock-registry 1`] = `
@@ -73,5 +73,5 @@ Options:
   --revert          Restore lock file URLs to the default public registry
   -h, --help        display help for command
 
-Full setup and examples: https://microsoft.github.io/beachball/concepts/ci-integration/auth-helper"
+Full setup and examples: https://microsoft.github.io/beachball/reference/auth-helper"
 `;

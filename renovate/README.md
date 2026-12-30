@@ -1,6 +1,18 @@
 # m365-renovate-config
 
-Shared Renovate presets for use in M365 projects, migrated from [`microsoft/m365-renovate-config`](https://github.com/microsoft/m365-renovate-config).
+[Renovate](https://www.mend.io/renovate/) is a tool for managing dependency updates, with more sophisticated capabilities than Dependabot. For open-source GitHub repos, it's typically run as a [GitHub app](https://www.mend.io/mend-renovate-community/). This folder provides presets for use in M365 projects, migrated from [`microsoft/m365-renovate-config`](https://github.com/microsoft/m365-renovate-config).
+
+## Goals
+
+These presets build on Renovate's recommended configuration to keep dependencies current with a manageable review workload. They provide shared policies so individual repos don't need to maintain the same configuration independently.
+
+- **Support Beachball change files:** Automate change-file generation for dependency updates so Renovate PRs fit into Beachball's versioning and publishing workflow.
+- **Support custom GitHub Actions tags:** Update actions that use custom version tags, such as those published from this repo.
+- **Reduce update noise:** Group related dependencies, limit PR volume, and offer scheduling and lockfile-maintenance presets.
+- **Manage upgrade risk:** Wait before proposing new releases, require approval for potentially disruptive upgrades, and offer compatibility constraints for Node and ES modules.
+- **Keep policies reusable:** Offer a recommended starting point alongside focused presets that teams can compose and override for their needs.
+
+Start with [`default`](#default) for most repos, or [`beachball`](#beachball) for library repos using Beachball for publishing.
 
 ## Useful links
 

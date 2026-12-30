@@ -1,8 +1,17 @@
 # Change Log - @microsoft/m365-renovate-config
 
-<!-- This log was last generated on Thu, 22 Oct 2026 23:49:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Thu, 10 Dec 2026 01:55:37 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 3.1.4
+
+Thu, 10 Dec 2026 01:55:37 GMT
+
+### Patches
+
+- Change the renovate minimum npm age to 8d (elcraig@microsoft.com)
+- Update dependencyDashboard format (elcraig@microsoft.com)
 
 ## 3.1.3
 

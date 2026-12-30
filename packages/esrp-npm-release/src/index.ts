@@ -16,7 +16,12 @@ import { ReleaseError } from './utils/ReleaseError.ts';
 const logger = new Logger();
 
 try {
-  await runRelease({ env: getEnvOptions(), logger });
+  if (process.argv.includes('--version')) {
+    // Replaced with the bumped version by the Beachball prepublish hook.
+    logger.log('ESRP_TOOL_VERSION_NUMBER');
+  } else {
+    await runRelease({ env: getEnvOptions(), logger });
+  }
 } catch (err) {
   if (err instanceof ReleaseError && err.alreadyLogged) {
     // Error details were already printed -- just exit

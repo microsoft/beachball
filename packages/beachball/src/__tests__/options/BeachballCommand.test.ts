@@ -404,7 +404,7 @@ describe('BeachballCommand', () => {
         Create change files.
 
         Most options can also be specified in the beachball config (command line options override the
-        config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+        config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
         Options:
           --package <value>           some package

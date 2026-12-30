@@ -46,7 +46,7 @@ The tool retries transient initialization failures and failed layer releases up 
 The tool relies on the following inputs and resources:
 
 - [**Packed packages**](#packed-packages-format): Output folder from `beachball publish --pack-to-path <path>` or in the same format.
-  - ⚠️ If using `beachball`, you should upgrade to a **v3 prerelease (`beachball@next`)** to take advantage of certain new features, including better registry config handling. [See migration guide.](https://microsoft.github.io/beachball/overview/v3-migration)
+  - ⚠️ If using `beachball`, you should upgrade to a **v3 prerelease (`beachball@next`)** to take advantage of certain new features, including better registry config handling. [See migration guide.](https://microsoft.github.io/beachball/upgrading-to-v3)
 - [**ESRP resources**](#esrp-onboarding) following standard onboarding procedures:
   - ESRP-onboarded identity in a production tenant (need client ID and tenant ID)
   - Production tenant key vault storing certificates
@@ -715,7 +715,7 @@ Note that a 404 error from npm typically indicates a permission issue. For an ex
 
 ### Push stage (optional)
 
-If your repo has traditionally pushed packages directly back to GitHub with a personal access token, you can instead use a GitHub app token and the [`beachball-auth-helper` CLI](https://microsoft.github.io/beachball/concepts/ci-integration/auth-helper).
+If your repo has traditionally pushed packages directly back to GitHub with a personal access token, you can instead use a GitHub app token and the [`beachball-auth-helper` CLI](https://microsoft.github.io/beachball/reference/auth-helper).
 
 <details><summary>Expand for example push stage</summary>
 

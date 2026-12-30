@@ -1,0 +1,13 @@
+{
+  "name": "beachball",
+  "owner": {
+    "name": "Microsoft"
+  },
+  "plugins": [
+    {
+      "name": "beachball",
+      "description": "Create and validate Beachball change files with AI agents",
+      "source": "./"
+    }
+  ]
+}

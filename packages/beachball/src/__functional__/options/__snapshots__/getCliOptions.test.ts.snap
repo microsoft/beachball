@@ -6,7 +6,7 @@ exports[`getCliOptions shows "bump" command help text 1`] = `
 Bump versions and generate changelogs, but don't commit or publish.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Options:
   --[no-]bump-deps            bump packages that depend on changed packages (default: true)
@@ -46,7 +46,7 @@ exports[`getCliOptions shows "canary" command help text 1`] = `
 Publish prerelease versions of changed or all packages without committing.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Options:
   --canary-name <value>       dist-tag and version name to use for canary publishes
@@ -106,7 +106,7 @@ Use --message and --type (and optionally --package) to skip the prompt. For help
 type, see https://microsoft.github.io/beachball/concepts/change-types
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Options:
   -m, --message <value>       change description for all changed packages, instead of prompting
@@ -155,7 +155,7 @@ Check whether change file(s) are needed for this branch. Considers committed and
 not unstaged or untracked changes.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Options:
   --changehint <value>        message shown when a change file is needed but missing (default: "Run
@@ -194,7 +194,7 @@ exports[`getCliOptions shows "config get" command help text 1`] = `
 Get the value of a config setting (including any group or package overrides).
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Arguments:
   name                      beachball config setting name
@@ -217,7 +217,7 @@ exports[`getCliOptions shows "config list" command help text 1`] = `
 List all config settings (including any group or package overrides).
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Package filtering options:
   --scope <value...>    only consider package paths matching the pattern(s) (supports "!negations")
@@ -235,7 +235,7 @@ exports[`getCliOptions shows "config" command help text 1`] = `
 Get or list config settings (requires a sub-command).
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Commands:
   get <name>            Get the value of a config setting (including any group or package overrides)
@@ -255,7 +255,7 @@ exports[`getCliOptions shows "init" command help text 1`] = `
 Initialize a new beachball config file in the current directory.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 npm options:
   -r, --registry <value>      npm registry (respects npm settings)
@@ -279,7 +279,7 @@ exports[`getCliOptions shows "migrate" command help text 1`] = `
 Help to migrate from beachball v2.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Common options:
   -c, --config <value>  custom beachball config path (default: cosmiconfig-like paths)
@@ -294,7 +294,7 @@ exports[`getCliOptions shows "publish" command help text 1`] = `
 Bump, publish to npm registry, and push updates back to the target branch.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Options:
   -m, --message <value>       version bump commit description
@@ -359,7 +359,7 @@ exports[`getCliOptions shows "sync" command help text 1`] = `
 Synchronize package versions from the registry with local package.json versions.
 
 Most options can also be specified in the beachball config (command line options override the
-config). See https://microsoft.github.io/beachball/overview/configuration for more info.
+config). See https://microsoft.github.io/beachball/reference/configuration for more info.
 
 Options:
   --scope <value...>          only consider package paths matching the pattern(s) (supports

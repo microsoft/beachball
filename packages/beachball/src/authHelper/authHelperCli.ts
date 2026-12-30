@@ -8,7 +8,7 @@ import { revokeAppToken } from './revokeAppToken';
 import type { AppPrivateKeyInfo, CreateAppTokenOptions, RevokeAppTokenOptions } from './types';
 import { parsePermissions } from './validationHelpers';
 
-const authHelperDocsUrl = 'https://microsoft.github.io/beachball/concepts/ci-integration/auth-helper';
+const authHelperDocsUrl = 'https://microsoft.github.io/beachball/reference/auth-helper';
 
 /** Injectable dependencies so the CLI can be driven and observed in tests. */
 export interface CliContext {

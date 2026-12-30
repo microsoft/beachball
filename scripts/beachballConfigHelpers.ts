@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const actionPrefix = '@microsoft/beachball-action-';
-const skillName = '@microsoft/beachball-change-file-skill';
+const skillName = '@microsoft/beachball-skills';
 const yarnPluginPrefix = '@microsoft/beachball-yarn-plugin-';
 const renovateName = '@microsoft/m365-renovate-config';
 export const normalPackages = ['beachball', 'proper-changelog', 'p-graph', '@microsoft/esrp-npm-release'];
@@ -13,7 +13,7 @@ export const normalPackages = ['beachball', 'proper-changelog', 'p-graph', '@mic
 export function getGitTag(pkg: { name: string; version: string }, defaultTag: string): string | string[] | null {
   const { name, version } = pkg;
   if (name === skillName) {
-    return `skill_v${version}`;
+    return `beachball-skills_v${version}`;
   }
   if (name.startsWith(actionPrefix)) {
     const { exactTag, majorTag } = getActionTags(name, version);
@@ -52,22 +52,53 @@ export const postbumpHook: PostbumpHook = (packagePath, name, version) => {
   }
 };
 
-/** Update version in SKILL.md */
-const updateSkillMd: PostbumpHook = (packagePath, name, version) => {
-  const skillMdPath = path.join(packagePath, 'beachball-change-file/SKILL.md');
-  console.log(`Updating ${skillMdPath} to version ${version}`);
-  const content = fs.readFileSync(skillMdPath, 'utf8');
-  const frontmatterMatch = content.match(/^---\r?\n[\s\S]*?\r?\n---/);
-  if (!frontmatterMatch) {
-    throw new Error(`Could not find frontmatter in ${skillMdPath}`);
+/**
+ * Matches the used parameters of the `prepublish` hook from `BeachballOptions`, but can't reference it directly.
+ */
+type PrepublishHook = (packagePath: string, name: string, version: string) => void;
+
+/** Stamp the ESRP bundle with the post-bump version before publishing or packing. */
+export const prepublishHook: PrepublishHook = (packagePath, name, version) => {
+  if (name !== '@microsoft/esrp-npm-release') {
+    return;
   }
-  const versionRegexp = /^(\s+version:\s*)(.*)/m;
-  if (!versionRegexp.test(frontmatterMatch[0])) {
-    throw new Error(`Could not find version field in frontmatter of ${skillMdPath}`);
+
+  const sourcePath = path.join(packagePath, 'src/index.ts');
+  const placeholder = 'ESRP_TOOL_VERSION_NUMBER';
+  if (!fs.readFileSync(sourcePath, 'utf8').includes(placeholder)) {
+    throw new Error(`Could not find ${placeholder} in ${sourcePath}`);
   }
-  const newFrontmatter = frontmatterMatch[0].replace(versionRegexp, `$1${version}`);
-  const newContent = content.replace(frontmatterMatch[0], newFrontmatter);
-  fs.writeFileSync(skillMdPath, newContent);
+
+  const bundlePath = path.join(packagePath, 'dist/index.mjs');
+  const content = fs.readFileSync(bundlePath, 'utf8');
+  // Allow retries after a pack/publish failure without rebuilding an already-stamped bundle.
+  if (!content.includes(placeholder)) {
+    console.log(`Skipping version stamp for ${bundlePath}: ${placeholder} was already replaced`);
+    return;
+  }
+
+  console.log(`Updating ${bundlePath} to version ${version}`);
+  fs.writeFileSync(bundlePath, content.replaceAll(placeholder, version));
+};
+
+/** Update the shared version in each SKILL.md. */
+const updateSkillMd: PostbumpHook = (packagePath, _name, version) => {
+  for (const skillFile of fs.globSync('*/SKILL.md', { cwd: packagePath })) {
+    const skillMdPath = path.join(packagePath, skillFile);
+    console.log(`Updating ${skillMdPath} to version ${version}`);
+    const content = fs.readFileSync(skillMdPath, 'utf8');
+    const frontmatterMatch = content.match(/^---\r?\n[\s\S]*?\r?\n---/);
+    if (!frontmatterMatch) {
+      throw new Error(`Could not find frontmatter in ${skillMdPath}`);
+    }
+    const versionRegexp = /^(\s+version:\s*)(.*)/m;
+    if (!versionRegexp.test(frontmatterMatch[0])) {
+      throw new Error(`Could not find version field in frontmatter of ${skillMdPath}`);
+    }
+    const newFrontmatter = frontmatterMatch[0].replace(versionRegexp, `$1${version}`);
+    const newContent = content.replace(frontmatterMatch[0], newFrontmatter);
+    fs.writeFileSync(skillMdPath, newContent);
+  }
 };
 
 /** Update action tag in README.md */

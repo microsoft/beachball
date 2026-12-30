@@ -9,14 +9,14 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@vuepress/bundler-vite": "^2.0.0-rc.18",
-    "@vuepress/plugin-markdown-chart": "^2.0.0-rc.109",
-    "@vuepress/plugin-redirect": "^2.0.0-rc.131",
-    "@vuepress/plugin-search": "^2.0.0-rc.61",
-    "@vuepress/theme-default": "^2.0.0-rc",
+    "@vuepress/bundler-vite": "2.0.0-rc.33",
+    "@vuepress/plugin-markdown-chart": "2.0.0-rc.142",
+    "@vuepress/plugin-redirect": "2.0.0-rc.142",
+    "@vuepress/plugin-search": "2.0.0-rc.142",
+    "@vuepress/theme-classic": "2.0.0-rc.142",
     "mermaid": "^12.0.0",
     "sass-embedded": "^1.81.0",
-    "vuepress": "^2.0.0-rc"
+    "vuepress": "2.0.0-rc.33"
   },
   "resolutions": {
     "@types/node@npm:*": "^22.0.0",

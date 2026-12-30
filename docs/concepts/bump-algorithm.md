@@ -4,11 +4,35 @@ tags:
 category: doc
 ---
 
-# Bump algorithm
+# Version bump algorithm
 
-Bumping a single package is a simple task of just looking up a change file for its change type and using semver to bump the version according to what that change type is.
+Bumping a single package is a simple task of finding the maximum pending change type and applying the resulting semver bump. The [release overview](../overview#from-change-files-to-a-release) shows that basic process.
 
-Things get a bit more complicated when we introduce the concepts of version groups and dependent package bumping. For the sake of describing this algorithm, we can take a look at the following graph:
+Things get more complicated when we introduce the concepts of dependent package bumping and version groups. This is where Beachball really shines in comparison to certain other tools, since it was designed with large monorepos and complex dependency graphs in mind.
+
+Beachball calculates updated versions from pending change files, current package versions and dependency ranges, version groups, and repository options. The result includes version and dependency-range updates; it is not just a list of packages whose source files changed.
+
+## Which packages are affected?
+
+The calculation starts with pending change files. Version changes can then propagate to dependent packages and other members of a version group. A package can therefore receive a version bump or dependency-range update without having a change file of its own.
+
+`bump` writes the calculated updates locally. `publish` uses the same calculation and also publishes eligible packages to npm and pushes to git (by default).
+
+For example, assume these packages all start at `1.0.0`, with no version groups and default dependent bumping:
+
+<!-- prettier-ignore -->
+| Package | Input | Calculated updates | Published by `publish`? |
+| ------- | ----- | ------------------ | ----------------------- |
+| `foo-colors` | Pending `minor` change | Version becomes `1.1.0` | Yes |
+| `foo-button` | No pending change; depends on exactly `foo-colors@1.0.0` | Dependency becomes `foo-colors@1.1.0`; own version becomes `1.0.1` | Yes |
+| `internal-tool` | Pending `patch` change; `beachball.shouldPublish: false` | Version becomes `1.0.1` | No |
+| `docs-site` | `private: true` | No version bump | No |
+
+Private packages are not version-bumped or published. The special option `beachball.shouldPublish: false` on a non-private package _skips npm publication_ but retains version and changelog updates. Published packages must not depend on either kind of unpublished package through production dependencies.
+
+## Dependency and group propagation
+
+The following graph illustrates how a direct change can propagate through dependencies and version groups:
 
 ```mermaid
 graph TD

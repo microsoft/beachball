@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import DefaultLayout from '@vuepress/theme-default/layouts/Layout.vue';
+import DefaultLayout from '@vuepress/theme-classic/layouts/Layout.vue';
 
 import VersionBanner from '../components/VersionBanner.vue';
 </script>
