@@ -21413,12 +21413,12 @@ var range = /* @__PURE__ */ __name((a, b, str) => {
 }, "range");
 
 // node_modules/brace-expansion/dist/esm/index.js
-var escSlash = "\0SLASH" + Math.random().toFixed(16) + "\0";
-var escOpen = "\0OPEN" + Math.random().toFixed(16) + "\0";
-var escClose = "\0CLOSE" + Math.random().toFixed(16) + "\0";
-var escComma = "\0COMMA" + Math.random().toFixed(16) + "\0";
-var escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "\0";
-var escRewrittenClose = "\0RCLOS" + Math.random().toFixed(16) + "\0";
+var escSlash = "\0SLASH" + Math.random().toFixed(16) + "";
+var escOpen = "\0OPEN" + Math.random().toFixed(16) + "";
+var escClose = "\0CLOSE" + Math.random().toFixed(16) + "";
+var escComma = "\0COMMA" + Math.random().toFixed(16) + "";
+var escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "";
+var escRewrittenClose = "\0RCLOS" + Math.random().toFixed(16) + "";
 var escSlashPattern = new RegExp(escSlash, "g");
 var escOpenPattern = new RegExp(escOpen, "g");
 var escClosePattern = new RegExp(escClose, "g");
@@ -21460,6 +21460,10 @@ function pushAll(target, items) {
   }
 }
 __name(pushAll, "pushAll");
+function unescapedLength(str, budget) {
+  return budget.escaped || budget.rewrote ? unescapeBraces(str).length : str.length;
+}
+__name(unescapedLength, "unescapedLength");
 function balancedWithBudget(str, masked, budget) {
   if (budget.remaining < 0) {
     return void 0;
@@ -21519,24 +21523,69 @@ function commaSetFollows(str, budget) {
   return false;
 }
 __name(commaSetFollows, "commaSetFollows");
-function hasTopLevelSeq(body) {
+var numericSequencePattern = /^[-+]?\d+\.\.[-+]?\d+(?:\.\.[-+]?\d+)?$/;
+var alphaSequencePattern = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.[-+]?\d+)?$/;
+function scanLiteralBody(body, maxInnerDepth, budget) {
   if (body.indexOf("..") === -1) {
-    return false;
+    return "none";
   }
-  let depth = 0;
+  budget.remaining -= body.length;
+  if (budget.remaining < 0) {
+    return "none";
+  }
+  const frames = [];
+  let hasNested = false;
   for (let i = 0; i < body.length; i++) {
     const c = body.charCodeAt(i);
     if (c === 123) {
-      depth++;
+      const top = frames[frames.length - 1];
+      if (top) {
+        top.hasChild = true;
+      }
+      frames.push({
+        start: i,
+        dollar: i > 0 && body.charCodeAt(i - 1) === 36,
+        hasChild: false,
+        hasSeqDots: false,
+        hasValid: false
+      });
     } else if (c === 125) {
-      depth--;
-    } else if (depth === 0 && c === 46 && body.charCodeAt(i + 1) === 46 && i + 2 < body.length && !body.startsWith(escRewrittenClose, i + 2)) {
-      return true;
+      const frame = frames.pop();
+      if (!frame) {
+        continue;
+      }
+      const frameDepth = frames.length + 1;
+      let expands = false;
+      if (!frame.dollar) {
+        if (frame.hasChild) {
+          expands = !frame.hasSeqDots && frame.hasValid;
+        } else if (frame.hasSeqDots && frameDepth <= maxInnerDepth) {
+          const inner = body.slice(frame.start + 1, i);
+          expands = numericSequencePattern.test(inner) || alphaSequencePattern.test(inner);
+        }
+      }
+      if (expands) {
+        const parent = frames[frames.length - 1];
+        if (parent) {
+          parent.hasValid = true;
+        } else {
+          hasNested = true;
+        }
+      }
+    } else if (c === 46 && body.charCodeAt(i + 1) === 46) {
+      const top = frames[frames.length - 1];
+      if (!top) {
+        if (i + 2 < body.length && !body.startsWith(escRewrittenClose, i + 2)) {
+          return "topLevelSeq";
+        }
+      } else if (body.charCodeAt(i + 2) !== 125 && !body.startsWith(escRewrittenClose, i + 2)) {
+        top.hasSeqDots = true;
+      }
     }
   }
-  return false;
+  return hasNested ? "nestedSeq" : "none";
 }
-__name(hasTopLevelSeq, "hasTopLevelSeq");
+__name(scanLiteralBody, "scanLiteralBody");
 function runsPast(str, budget) {
   const limit = Math.min(str.length, budget.remaining + 1);
   let depth = 0;
@@ -21607,7 +21656,11 @@ function expand(str, options = {}) {
     str = "\\{\\}" + str.slice(2);
   }
   const escaped = escapeBraces(str);
-  const budget = { remaining: maxSteps, rewrote: false };
+  const budget = {
+    remaining: maxSteps,
+    rewrote: false,
+    escaped: escaped !== str
+  };
   const out = expand_(escaped, max, maxLength, maxDepth, 0, maxRewrites, budget, true);
   if (escaped === str && !budget.rewrote) {
     return out;
@@ -21631,26 +21684,37 @@ function gte(i, y) {
   return i >= y;
 }
 __name(gte, "gte");
-function combine(acc, pre, values, max, maxLength, dropEmpties, budget) {
+function combine(acc, accLengths, pre, values, max, maxLength, dropEmpties, budget, lengths = []) {
   const out = [];
   let length = 0;
   let nonEmpty;
+  const measure = budget.escaped || budget.rewrote;
+  const preLength = unescapedLength(pre, budget);
+  const valueLengths = [];
+  const nonEmptyLengths = [];
   outer: for (let a = 0; a < acc.length; a++) {
     const prefix = acc[a] + pre;
+    const prefixLength = measure ? (accLengths[a] ?? acc[a].length) + preLength : prefix.length;
     let vs = values;
+    let vLengths = valueLengths;
     if (dropEmpties && !prefix) {
       if (!nonEmpty)
         nonEmpty = values.filter((v) => v);
       vs = nonEmpty;
+      vLengths = nonEmptyLengths;
     }
     for (let v = 0; v < vs.length; v++) {
       if (out.length >= max)
         break outer;
-      const expansion = prefix + vs[v];
-      if (length + expansion.length > maxLength)
+      const value = vs[v];
+      const valueLength = measure ? vLengths[v] ??= unescapeBraces(value).length : value.length;
+      const expansionLength = prefixLength + valueLength;
+      if (length + expansionLength > maxLength)
         break outer;
-      out.push(expansion);
-      length += expansion.length;
+      out.push(prefix + value);
+      if (measure)
+        lengths.push(expansionLength);
+      length += expansionLength;
     }
   }
   budget.remaining -= out.length;
@@ -21715,6 +21779,7 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
     return [str];
   }
   let acc = [""];
+  let accLengths = [];
   let rewrites = 0;
   let dropEmpties = false;
   let firstGroup = true;
@@ -21726,16 +21791,18 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
     const m = balancedWithBudget(str, masked, budget);
     if (!m) {
       const tail = pending + str;
-      return combine(acc, tail, [""], max, maxLength, dropEmpties, budget);
+      return combine(acc, accLengths, tail, [""], max, maxLength, dropEmpties, budget);
     }
     if (m.unmatched) {
       masked = maskUnmatchedOpens(masked, budget);
     }
     const pre = pending + m.pre;
-    const literal = /* @__PURE__ */ __name(() => combine(acc, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget), "literal");
+    const literal = /* @__PURE__ */ __name(() => combine(acc, accLengths, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget), "literal");
     if (/\$$/.test(m.pre)) {
       pending = "";
-      acc = combine(acc, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget);
+      const lengths2 = [];
+      acc = combine(acc, accLengths, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget, lengths2);
+      accLengths = lengths2;
       firstGroup = false;
       if (!m.post.length)
         break;
@@ -21743,12 +21810,16 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
       masked = masked.slice(m.end + 1);
       continue;
     }
-    const isNumericSequence = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(m.body);
-    const isAlphaSequence = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.-?\d+)?$/.test(m.body);
+    const isNumericSequence = numericSequencePattern.test(m.body);
+    const isAlphaSequence = alphaSequencePattern.test(m.body);
     const isSequence = isNumericSequence || isAlphaSequence;
     const isOptions = m.body.indexOf(",") >= 0;
     if (!isSequence && !isOptions) {
-      if (m.post.length && !hasTopLevelSeq(m.body)) {
+      const bodyInfo = scanLiteralBody(m.body, maxDepth - depth, budget);
+      if (budget.remaining < 0) {
+        return literal();
+      }
+      if (m.post.length && bodyInfo !== "topLevelSeq") {
         if (!noCommaSet && rewrites < maxRewrites) {
           if (commaSetFollows(m.post, budget)) {
             rewrites++;
@@ -21778,6 +21849,26 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
           noRunsPast = true;
         }
       }
+      if (bodyInfo === "nestedSeq") {
+        const inner = expand_(m.body, max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false);
+        if (budget.remaining < 0) {
+          return literal();
+        }
+        pending = "";
+        firstGroup = false;
+        const lengths2 = [];
+        const next2 = combine(acc, accLengths, pre, inner.map(embrace), max, maxLength, dropEmpties && !m.post.length, budget, lengths2);
+        if (budget.remaining < 0) {
+          return literal();
+        }
+        acc = next2;
+        accLengths = lengths2;
+        if (!m.post.length)
+          break;
+        str = m.post;
+        masked = masked.slice(m.end + 1);
+        continue;
+      }
       firstGroup = false;
       pending = pre + "{" + m.body + "}";
       str = m.post;
@@ -21806,11 +21897,13 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
           return literal();
         }
         if (n.length === 1) {
-          const next2 = combine(acc, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget);
+          const lengths2 = [];
+          const next2 = combine(acc, accLengths, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget, lengths2);
           if (budget.remaining < 0) {
             return literal();
           }
           acc = next2;
+          accLengths = lengths2;
           if (!m.post.length)
             break;
           str = m.post;
@@ -21835,19 +21928,22 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
           const v = expanded[k];
           if (dropsEmpties && !v)
             continue;
-          if (values.length >= max || valuesLength + v.length > maxLength) {
+          const vLength = unescapedLength(v, budget);
+          if (values.length >= max || valuesLength + vLength > maxLength) {
             break outer;
           }
           values.push(v);
-          valuesLength += v.length;
+          valuesLength += vLength;
         }
       }
     }
-    const next = combine(acc, pre, values, max, maxLength, dropEmpties && !m.post.length, budget);
+    const lengths = [];
+    const next = combine(acc, accLengths, pre, values, max, maxLength, dropEmpties && !m.post.length, budget, lengths);
     if (budget.remaining < 0) {
       return literal();
     }
     acc = next;
+    accLengths = lengths;
     if (!m.post.length)
       break;
     str = m.post;
@@ -24846,19 +24942,22 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
   if (isRootPrimitive || isRootNativeRawJSON) {
     return originalStringify(rootProcessed);
   }
-  const chunks = [];
-  let level = 0;
-  const stack = [
-    {
-      parent: { "": rootProcessed },
-      key: "",
-      val: rootProcessed,
-      isArray: Array.isArray(rootProcessed),
-      keys: Array.isArray(rootProcessed) ? null : Object.keys(rootProcessed),
+  const createStackNode = /* @__PURE__ */ __name((parent, key, val) => {
+    const isArray = Array.isArray(val);
+    return {
+      parent,
+      key,
+      val,
+      isArray,
+      length: isArray ? val.length : 0,
+      keys: isArray ? null : Object.keys(val),
       index: 0,
       first: true
-    }
-  ];
+    };
+  }, "createStackNode");
+  const chunks = [];
+  let level = 0;
+  const stack = [createStackNode({ "": rootProcessed }, "", rootProcessed)];
   const visited = new WeakSet([rootProcessed]);
   while (stack.length > 0) {
     const node = stack[stack.length - 1];
@@ -24868,7 +24967,7 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
     }
     let isDone = false;
     if (node.isArray) {
-      if (node.index < node.val.length) {
+      if (node.index < node.length) {
         if (!node.first) chunks.push(",");
         if (space) chunks.push("\n" + space.repeat(level));
         const childRaw = node.val[node.index];
@@ -24885,15 +24984,7 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
               throw new TypeError("Converting circular structure to JSON");
             }
             visited.add(childVal);
-            stack.push({
-              parent: node.val,
-              key: String(node.index),
-              val: childVal,
-              isArray: Array.isArray(childVal),
-              keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-              index: 0,
-              first: true
-            });
+            stack.push(createStackNode(node.val, String(node.index), childVal));
             node.first = false;
             node.index++;
           } else {
@@ -24926,15 +25017,7 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
             throw new TypeError("Converting circular structure to JSON");
           }
           visited.add(childVal);
-          stack.push({
-            parent: node.val,
-            key: k,
-            val: childVal,
-            isArray: Array.isArray(childVal),
-            keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-            index: 0,
-            first: true
-          });
+          stack.push(createStackNode(node.val, k, childVal));
           node.first = false;
           break;
         } else {
@@ -24960,10 +25043,11 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
 var createStringifyReplacer = /* @__PURE__ */ __name((replacer, mapBigInt, markNoise) => {
   const isFunctionReplacer = typeof replacer === "function";
   const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  let isTopLevel = true;
   return function(key, val) {
-    const isTopLevel = key === "";
     const isPlainHolderObject = typeof this === "object" && this !== null && !Array.isArray(this);
     const isFilteredKey = !isTopLevel && propertyList !== null && isPlainHolderObject && !propertyList.has(String(key));
+    isTopLevel = false;
     if (isFilteredKey) return void 0;
     if (isFunctionReplacer) {
       val = replacer.call(this, key, val);
@@ -24999,6 +25083,7 @@ var JSONStringify = /* @__PURE__ */ __name((value, replacer, space) => {
       createStringifyReplacer(replacer, (val) => val.toString() + "n", true),
       space
     );
+    if (convertedToCustomJSON === void 0) return void 0;
     const processedJSON = convertedToCustomJSON.replace(
       bigIntsStringify,
       "$1$2$3"
@@ -25053,6 +25138,14 @@ var MAX_INT = Number.MAX_SAFE_INTEGER.toString();
 var MAX_DIGITS = MAX_INT.length;
 var stringsOrLargeNumbers = /"(?:[^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
 var noiseValueWithQuotes = /^"-?\d+n+"$/;
+var jsonWhitespace = /* @__PURE__ */ new Set([" ", "	", "\r", "\n"]);
+var isFollowedByColon = /* @__PURE__ */ __name((text, startIndex) => {
+  let index = startIndex;
+  while (jsonWhitespace.has(text[index])) {
+    index++;
+  }
+  return text[index] === ":";
+}, "isFollowedByColon");
 var applyReviverIteratively = /* @__PURE__ */ __name((parsed, userReviver) => {
   const rootHolder = { "": parsed };
   const stack = [{ parent: rootHolder, key: "", visited: false }];
@@ -25074,9 +25167,14 @@ var applyReviverIteratively = /* @__PURE__ */ __name((parsed, userReviver) => {
       value = applyUserReviver(userReviver, parent, key, value);
       const isDeleted = value === void 0;
       if (isDeleted) {
-        delete parent[key];
+        Reflect.deleteProperty(parent, key);
       } else {
-        parent[key] = value;
+        Reflect.defineProperty(parent, key, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true
+        });
       }
       stack.pop();
     }
@@ -25086,10 +25184,15 @@ var applyReviverIteratively = /* @__PURE__ */ __name((parsed, userReviver) => {
 var serializeBigInts = /* @__PURE__ */ __name((text) => {
   return text.replace(
     stringsOrLargeNumbers,
-    (match3, digits, fractional, exponential) => {
+    (match3, digits, fractional, exponential, offset) => {
       const isString = match3[0] === '"';
       const isNoise = isString && noiseValueWithQuotes.test(match3);
-      if (isNoise) return match3.substring(0, match3.length - 1) + 'n"';
+      if (isNoise) {
+        const afterMatch = offset + match3.length;
+        const isPropertyName = isFollowedByColon(text, afterMatch);
+        if (isPropertyName) return match3;
+        return match3.slice(0, -1) + 'n"';
+      }
       const hasFractionalOrExponential = fractional || exponential;
       const isLessThanMaxSafeInt = digits && (digits.length < MAX_DIGITS || digits.length === MAX_DIGITS && digits <= MAX_INT);
       const isStandardValue = isString || hasFractionalOrExponential || isLessThanMaxSafeInt;
@@ -25098,10 +25201,25 @@ var serializeBigInts = /* @__PURE__ */ __name((text) => {
     }
   );
 }, "serializeBigInts");
+var createGuardedReviver = /* @__PURE__ */ __name((reviver, onError) => {
+  if (typeof reviver !== "function") return reviver;
+  return function(...args) {
+    try {
+      return Reflect.apply(reviver, this, args);
+    } catch (error2) {
+      onError();
+      throw error2;
+    }
+  };
+}, "createGuardedReviver");
 var JSONParse = /* @__PURE__ */ __name((text, reviver) => {
   if (typeof text !== "string" || !text) return originalParse(text, reviver);
+  let reviverFailed = false;
+  const guardedReviver = createGuardedReviver(reviver, () => {
+    reviverFailed = true;
+  });
   try {
-    if (isContextSourceSupported()) return JSONParseV2(text, reviver);
+    if (isContextSourceSupported()) return JSONParseV2(text, guardedReviver);
     const serializedData = serializeBigInts(text);
     return originalParse(serializedData, function(key, value, context3) {
       return convertMarkedBigIntsReviver.call(
@@ -25109,11 +25227,11 @@ var JSONParse = /* @__PURE__ */ __name((text, reviver) => {
         key,
         value,
         context3,
-        reviver
+        guardedReviver
       );
     });
   } catch (error2) {
-    if (error2 instanceof RangeError) {
+    if (error2 instanceof RangeError && !reviverFailed) {
       const serializedData = serializeBigInts(text);
       const parsed = originalParse(serializedData);
       return applyReviverIteratively(parsed, reviver);

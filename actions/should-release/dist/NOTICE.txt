@@ -573,7 +573,7 @@ Apache License
 
 ----
 
-brace-expansion 5.1.4 - MIT
+brace-expansion 5.1.6 - MIT
 https://github.com/juliangruber/brace-expansion
 
 MIT License
@@ -632,7 +632,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----
 
-json-with-bigint 3.5.13 - MIT
+json-with-bigint 3.5.14 - MIT
 https://github.com/Ivan-Korolenko/json-with-bigint
 
 Author: Ivan Korolenko <iam@ivankorolenko.com>
