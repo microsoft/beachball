@@ -1,20 +1,19 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import { getBranchName, getCurrentHash } from 'workspace-tools';
 import { generateChangeFiles } from '../../__fixtures__/changeFiles';
-import { defaultRemoteBranchName } from '../../__fixtures__/gitDefaults';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { defaultBranchName, defaultRemoteBranchName } from '../../__fixtures__/gitDefaults';
 import { deepFreezeProperties } from '../../__fixtures__/object';
 import type { Repository } from '../../__fixtures__/repository';
 import { RepositoryFactory } from '../../__fixtures__/repositoryFactory';
 import { bumpInMemory } from '../../bump/bumpInMemory';
 import { publish } from '../../commands/publish';
 import { createCommandContext } from '../../monorepo/createCommandContext';
-import { getParsedOptions } from '../../options/getOptions';
+import { getOptions as _getOptions } from '../../options/getOptions';
 import { bumpAndPush } from '../../publish/bumpAndPush';
 import { publishToRegistry } from '../../publish/publishToRegistry';
 import type { ParsedOptions, RepoOptions } from '../../types/BeachballOptions';
 import { validate } from '../../validation/validate';
-import { getNewPackages } from '../../publish/getNewPackages';
 
 //
 // These tests focus on functionality of the publish() function itself, not its major helpers
@@ -24,7 +23,6 @@ import { getNewPackages } from '../../publish/getNewPackages';
 //
 jest.mock('../../publish/publishToRegistry');
 jest.mock('../../publish/bumpAndPush');
-jest.mock('../../publish/getNewPackages');
 
 describe('publish command', () => {
   // this test uses resetAllMocks, so mock the log methods in beforeEach
@@ -32,7 +30,6 @@ describe('publish command', () => {
 
   const mockPublishToRegistry = publishToRegistry as jest.MockedFunction<typeof publishToRegistry>;
   const mockBumpAndPush = bumpAndPush as jest.MockedFunction<typeof bumpAndPush>;
-  const mockGetNewPackages = getNewPackages as jest.MockedFunction<typeof getNewPackages>;
 
   // These tests reuse factories, so they must NOT actually push changes
   // (even if push is true, bumpAndPush is mocked)
@@ -40,10 +37,10 @@ describe('publish command', () => {
   let monorepoFactory: RepositoryFactory;
   let repo: Repository | undefined;
 
-  function getOptions(repoOptions?: Partial<RepoOptions>) {
-    const parsedOptions = getParsedOptions({
+  async function getOptions(repoOptions?: Partial<RepoOptions>, extraArgv?: string[]) {
+    const parsedOptions = await _getOptions({
       cwd: repo!.rootPath,
-      argv: ['node', 'beachball', 'publish', '--yes'],
+      argv: ['node', 'beachball', 'publish', '--yes', ...(extraArgv || [])],
       env: {},
       testRepoOptions: {
         branch: defaultRemoteBranchName,
@@ -82,7 +79,6 @@ describe('publish command', () => {
   beforeEach(() => {
     mockPublishToRegistry.mockImplementation(() => Promise.resolve());
     mockBumpAndPush.mockImplementation(() => Promise.resolve());
-    mockGetNewPackages.mockImplementation(() => Promise.resolve([]));
   });
 
   afterEach(() => {
@@ -90,14 +86,32 @@ describe('publish command', () => {
     repo = undefined;
   });
 
-  afterAll(() => {
-    jest.restoreAllMocks();
+  it('does nothing with --no-publish --no-push', async () => {
+    repo = singleRepoFactory.cloneRepository();
+
+    const { options, parsedOptions } = await getOptions(undefined, ['--no-publish', '--no-push']);
+
+    generateChangeFiles(['foo'], options);
+    const originalHash = repo.getCurrentHash();
+    const originalRemoteRefs = repo.getRemoteRefs();
+    expect(repo.status()).toEqual([]);
+
+    await publishWrapper(parsedOptions);
+
+    expect(mockPublishToRegistry).not.toHaveBeenCalled();
+    expect(mockBumpAndPush).not.toHaveBeenCalled();
+
+    expect(repo.getCurrentHash()).toBe(originalHash);
+    expect(repo.status()).toEqual([]);
+    expect(repo.getBranches()).toEqual([defaultBranchName]);
+    expect(repo.getTags()).toEqual([]);
+    expect(repo.getRemoteRefs()).toEqual(originalRemoteRefs);
   });
 
   it('bumps and pushes when enabled', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ bump: true, push: true });
+    const { options, parsedOptions } = await getOptions({ bump: true, push: true });
     generateChangeFiles(['foo'], options);
     logs.clear();
 
@@ -117,7 +131,7 @@ describe('publish command', () => {
   it('calls publishToRegistry when packToPath is set even if publish is false', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ publish: false, packToPath: '/tmp/fake-pack' });
+    const { options, parsedOptions } = await getOptions({ publish: false, packToPath: '/tmp/fake-pack' });
     generateChangeFiles(['foo'], options);
     logs.clear();
 
@@ -129,7 +143,7 @@ describe('publish command', () => {
   it('returns to original branch and deletes publish branch after completion', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foo'], options);
     logs.clear();
 
@@ -144,7 +158,7 @@ describe('publish command', () => {
   it('returns to correct hash from detached HEAD', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foo'], options);
     logs.clear();
 
@@ -160,7 +174,7 @@ describe('publish command', () => {
   it('populates bumpInfo with correct change types', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foo'], options);
     logs.clear();
 
@@ -178,7 +192,7 @@ describe('publish command', () => {
   it('passes correct bumpInfo to publishToRegistry in a monorepo', async () => {
     repo = monorepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ bumpDeps: true });
+    const { options, parsedOptions } = await getOptions({ bumpDeps: true });
     // baz has a minor change; bar depends on baz, foo depends on bar
     generateChangeFiles(['baz'], options);
     logs.clear();
@@ -203,7 +217,7 @@ describe('publish command', () => {
   it('reuses pre-calculated bumpInfo from context', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foo'], options);
     logs.clear();
 
@@ -221,7 +235,7 @@ describe('publish command', () => {
   it('logs expected output for a standard publish flow', async () => {
     repo = singleRepoFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foo'], options);
     logs.clear();
 

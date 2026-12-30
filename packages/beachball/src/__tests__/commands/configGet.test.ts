@@ -1,6 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { expectBeachballError } from '../../__fixtures__/expectBeachballError';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { expectErrorSync, initMockLogs } from '@microsoft/beachball-test-utilities';
 import { makePackageInfos, type PartialPackageInfos } from '../../__fixtures__/packageInfos';
 import { configGet } from '../../commands/configGet';
 import { getPackageGroups } from '../../monorepo/getPackageGroups';
@@ -32,7 +31,8 @@ describe('configGet', () => {
 
     const options: BeachballOptions = {
       ...getDefaultOptions(),
-      _extraPositionalArgs: ['get', name],
+      command: 'config get',
+      _extraPositionalArgs: [name],
       ...optionOverrides,
     };
     const originalPackageInfos = makePackageInfos(packageInfos);
@@ -45,29 +45,44 @@ describe('configGet', () => {
   }
 
   describe('argument validation', () => {
-    it('throws on missing subcommand', async () => {
-      await expectBeachballError(() => configGetArgs([]), 'Usage: beachball config get <setting>');
+    it('throws on missing subcommand', () => {
+      expectErrorSync(() => configGetArgs([]), BeachballError, 'Usage: beachball config get <setting>');
     });
 
-    it('throws on wrong subcommand', async () => {
-      await expectBeachballError(() => configGetArgs(['set', 'branch']), 'Usage: beachball config get <setting>');
+    it('throws on wrong subcommand', () => {
+      expectErrorSync(() => configGetArgs(['set', 'branch']), BeachballError, 'Usage: beachball config get <setting>');
     });
 
-    it('throws on too many args', async () => {
-      await expectBeachballError(
-        () => configGetArgs(['get', 'branch', 'extra']),
+    it('throws on too many args', () => {
+      expectErrorSync(
+        () => configGetArgs(['branch', 'extra']),
+        BeachballError,
         'Usage: beachball config get <setting>'
       );
     });
 
-    it('throws on unknown config setting', async () => {
-      await expectBeachballError(() => configGetArgs(['get', 'nonExistent']), 'Unknown config setting: "nonExistent"');
+    it('throws on unknown config setting', () => {
+      expectErrorSync(() => configGetArgs(['nonExistent']), BeachballError, 'Unknown config setting: "nonExistent"');
     });
 
-    it('suggests similar config name on typo', async () => {
-      await expectBeachballError(
-        () => configGetArgs(['get', 'branc']),
+    it('suggests similar config name on typo', () => {
+      expectErrorSync(
+        () => configGetArgs(['branc']),
+        BeachballError,
         'Unknown config setting: "branc" - did you mean "branch"?'
+      );
+    });
+
+    it('validates and suggests dotted config names within their parent', () => {
+      expectErrorSync(
+        () => configGetArgs(['changeFile.includeEmai']),
+        BeachballError,
+        'Unknown config setting: "changeFile.includeEmai" - did you mean "changeFile.includeEmail"?'
+      );
+      expectErrorSync(
+        () => configGetArgs(['changeFile.prepublish']),
+        BeachballError,
+        'Unknown config setting: "changeFile.prepublish"'
       );
     });
   });
@@ -97,6 +112,52 @@ describe('configGet', () => {
       configGetWrapper('tag', { options: { tag: '' } });
       expect(logs.getMockLines('log')).toBe('""');
     });
+
+    it('displays a dotted config value', () => {
+      configGetWrapper('changeFile.includeEmail', { options: { changeFile: { includeEmail: false } } });
+      expect(logs.getMockLines('log')).toBe('false');
+    });
+
+    it('displays an unset config value', () => {
+      configGetWrapper('disallowedChangeTypes', { options: {} });
+      expect(logs.getMockLines('log')).toBe('undefined');
+    });
+
+    it('displays an unset dotted config value', () => {
+      configGetWrapper('changeFile.includeEmail', { options: {} });
+      expect(logs.getMockLines('log')).toBe('undefined');
+    });
+
+    it('displays a deeply nested config value', () => {
+      configGetWrapper('changelog.customRenderers.renderEntry', {
+        options: { changelog: { customRenderers: { renderEntry: () => '' } } },
+      });
+      expect(logs.getMockLines('log')).toBe('(Function)');
+    });
+
+    it('displays an unset deeply nested config value', () => {
+      configGetWrapper('changelog.customRenderers.renderEntry', { options: {} });
+      expect(logs.getMockLines('log')).toBe('undefined');
+    });
+  });
+
+  describe('packageOptions', () => {
+    it('shows a package-only option', () => {
+      configGetWrapper('shouldPublish', {
+        options: {},
+        packageInfos: {
+          'pkg-a': { beachball: { shouldPublish: false } },
+          'pkg-b': {},
+        },
+      });
+      const output = logs.getMockLines('log');
+      expect(output).toMatchInlineSnapshot(`
+        "Main value: undefined
+
+        Package overrides:
+          pkg-a: false"
+      `);
+    });
   });
 
   describe('packageOptions overrides', () => {
@@ -115,6 +176,22 @@ describe('configGet', () => {
 
         Package overrides:
           pkg-a: ["major", "minor"]"
+      `);
+    });
+
+    it('shows a null package option override', () => {
+      configGetWrapper('disallowedChangeTypes', {
+        options: { disallowedChangeTypes: ['major'] },
+        packageInfos: {
+          'pkg-a': { beachball: { disallowedChangeTypes: null } },
+        },
+      });
+      const output = logs.getMockLines('log');
+      expect(output).toMatchInlineSnapshot(`
+        "Main value: ["major"]
+
+        Package overrides:
+          pkg-a: null"
       `);
     });
 
@@ -206,8 +283,8 @@ describe('configGet', () => {
 
         Group overrides:
           my-group:
-            disallowedChangeTypes: ["major"]
-            packageNames: ["pkg-a", "pkg-b"]"
+            Packages in group: ["pkg-a", "pkg-b"]
+            disallowedChangeTypes: ["major"]"
       `);
     });
 

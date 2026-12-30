@@ -1,23 +1,20 @@
-import { describe, expect, it, afterEach, jest } from '@jest/globals';
-import path from 'path';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
+import { catalogsToYaml, getPackageInfo, type Catalogs } from 'workspace-tools';
 import { generateChangeFiles, getChangeFiles } from '../__fixtures__/changeFiles';
 import { readChangelogJson, readChangelogMd } from '../__fixtures__/changelog';
-import { initMockLogs } from '../__fixtures__/mockLogs';
-import { type RepoFixture, RepositoryFactory } from '../__fixtures__/repositoryFactory';
-import { bump } from '../commands/bump';
-import { getPackageInfos } from '../monorepo/getPackageInfos';
-import type { HooksOptions, ParsedOptions, RepoOptions } from '../types/BeachballOptions';
-import type { Repository } from '../__fixtures__/repository';
-import type { PackageJson } from '../types/PackageInfo';
-import { getParsedOptions } from '../options/getOptions';
 import { defaultRemoteBranchName } from '../__fixtures__/gitDefaults';
-import { readJson } from '../object/readJson';
-import { validate } from '../validation/validate';
-import { createCommandContext } from '../monorepo/createCommandContext';
-import type { CommandContext } from '../types/CommandContext';
-import type { BumpInfo } from '../types/BumpInfo';
 import { deepFreeze } from '../__fixtures__/object';
-import { catalogsToYaml, type Catalogs } from 'workspace-tools';
+import type { Repository } from '../__fixtures__/repository';
+import { RepositoryFactory, type RepoFixture } from '../__fixtures__/repositoryFactory';
+import { bump } from '../commands/bump';
+import { createCommandContext } from '../monorepo/createCommandContext';
+import { getPackageInfos } from '../monorepo/getPackageInfos';
+import { getOptions as _getOptions } from '../options/getOptions';
+import type { HooksOptions, ParsedOptions, RepoOptions } from '../types/BeachballOptions';
+import type { BumpInfo } from '../types/BumpInfo';
+import type { CommandContext } from '../types/CommandContext';
+import { validate } from '../validation/validate';
 
 //
 // These tests use git repos and are slow, so besides a few basic scenarios, this file should
@@ -34,8 +31,8 @@ describe('bump command', () => {
    * Get options. Defaults to the repository root as cwd.
    * Defaults to `fetch: false` since fetching is rarely relevant for these tests and is slow.
    */
-  function getOptions(repoOptions?: Partial<RepoOptions>, cwd?: string) {
-    const parsedOptions = getParsedOptions({
+  async function getOptions(repoOptions?: Partial<RepoOptions>, cwd?: string) {
+    const parsedOptions = await _getOptions({
       cwd: cwd || repo?.rootPath || '',
       argv: [],
       env: {},
@@ -77,8 +74,9 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: false,
+      generateChangelog: true,
     });
     const comment = 'test comment for pkg-1';
     generateChangeFiles([{ packageName: 'pkg-1', comment, type: 'minor' }], options);
@@ -120,9 +118,9 @@ describe('bump command', () => {
 
     const projectARoot = repo.pathTo('project-a');
     const projectBRoot = repo.pathTo('project-b');
-    const infoA = getOptions({ bumpDeps: true }, projectARoot);
+    const infoA = await getOptions({ bumpDeps: true }, projectARoot);
     const optionsA = infoA.options;
-    const infoB = getOptions({ bumpDeps: true }, projectBRoot);
+    const infoB = await getOptions({ bumpDeps: true }, projectBRoot);
     const optionsB = infoB.options;
 
     generateChangeFiles([{ packageName: '@project-a/foo' }], optionsA);
@@ -155,7 +153,7 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: false,
       // Incidentally use this to verify generateChangelog: false is respected
       generateChangelog: false,
@@ -202,7 +200,7 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
       generateChangelog: true,
     });
@@ -257,9 +255,10 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       groups: [{ include: 'packages/grp/*', name: 'grp', disallowedChangeTypes: [] }],
       bumpDeps: true,
+      generateChangelog: true,
     });
     // Bump commonlib, which is not in the group, but triggers a dependent bump of pkg-3,
     // which triggers bump of the whole group and then the app.
@@ -302,8 +301,9 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory('monorepo');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
+      generateChangelog: true,
       scope: ['!packages/bar'],
     });
     // bar depends on baz, so that gives bar an extra chance to get a dependent bump
@@ -338,8 +338,9 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory('monorepo');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
+      generateChangelog: true,
       scope: ['!packages/foo'],
     });
     generateChangeFiles([{ packageName: 'bar', type: 'patch' }], options);
@@ -375,7 +376,7 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
       generateChangelog: true,
     });
@@ -419,7 +420,7 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
       prereleasePrefix: 'beta',
     });
@@ -458,8 +459,9 @@ describe('bump command', () => {
     repositoryFactory = new RepositoryFactory({ folders: monorepo });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
+      generateChangelog: true,
     });
     generateChangeFiles([{ packageName: 'pkg-1', type: 'minor' }], options);
     repo.push();
@@ -508,8 +510,9 @@ describe('bump command', () => {
     });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: true,
+      generateChangelog: true,
     });
     generateChangeFiles([{ packageName: 'pkg-1', type: 'minor' }], options);
     repo.push();
@@ -543,19 +546,17 @@ describe('bump command', () => {
     });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       bumpDeps: false,
       hooks: {
         prebump: jest.fn<NonNullable<HooksOptions['prebump']>>(async (packagePath, name, version) => {
           expect(packagePath.endsWith('pkg-1')).toBeTruthy();
           expect(name).toBe('pkg-1');
-          // This is currently wrong--it should still be the old version
-          // https://github.com/microsoft/beachball/issues/1116
+          // "prebump" receives the bumped version, but is called before writing to disk
           expect(version).toBe('1.1.0');
 
           await new Promise(resolve => setTimeout(resolve, 0)); // simulate async work
-          const jsonPath = path.join(packagePath, 'package.json');
-          expect(readJson<PackageJson>(jsonPath).version).toBe('1.0.0');
+          expect(getPackageInfo(packagePath)?.version).toBe('1.0.0'); // not bumped on disk yet
         }),
         postbump: jest.fn<NonNullable<HooksOptions['postbump']>>(async (packagePath, name, version) => {
           expect(packagePath.endsWith('pkg-1')).toBeTruthy();
@@ -563,8 +564,7 @@ describe('bump command', () => {
           expect(version).toBe('1.1.0');
 
           await new Promise(resolve => setTimeout(resolve, 0)); // simulate async work
-          const jsonPath = path.join(packagePath, 'package.json');
-          expect(readJson<PackageJson>(jsonPath).version).toBe('1.1.0');
+          expect(getPackageInfo(packagePath)?.version).toBe('1.1.0'); // bumped on disk
         }),
       },
     });

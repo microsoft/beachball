@@ -1,15 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
-import fs from 'fs';
-import path from 'path';
+import { initMockLogs, removeTempDir, tmpdir, writeJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getWorkspaceManagerRoot, gitFailFast } from 'workspace-tools';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { createTestFileStructureType } from '../../__fixtures__/createTestFileStructureType';
 import { RepositoryFactory } from '../../__fixtures__/repositoryFactory';
-import { removeTempDir, tmpdir } from '../../__fixtures__/tmpdir';
 import { getPackageInfos } from '../../monorepo/getPackageInfos';
 import { cloneObject } from '../../object/cloneObject';
-import { writeJson } from '../../object/writeJson';
 import type { PackageInfo, PackageInfos } from '../../types/PackageInfo';
-import { createTestFileStructureType } from '../../__fixtures__/createTestFileStructure';
 
 /** Replace the root path with `<root>` and normalize slashes */
 function cleanPath(root: string, filePath: string) {
@@ -62,35 +60,10 @@ describe('getPackageInfos', () => {
     multiProjectFactory.cleanUp();
   });
 
-  // This is irrelevant with the new signature because the exception would have been thrown when
-  // the options were being parsed.
-  it('throws if neither project root nor git repo found (old signature)', () => {
-    tempDir = tmpdir();
-    // eslint-disable-next-line @ms-cloudpack/no-deprecated
-    expect(() => getPackageInfos(tempDir!)).toThrow(/not in a git repository/);
-  });
-
   it('returns empty object if no packages are found', () => {
     tempDir = tmpdir();
     gitFailFast(['init'], { cwd: tempDir });
-    // eslint-disable-next-line @ms-cloudpack/no-deprecated
-    expect(getPackageInfos(tempDir)).toEqual({});
     expect(getPackageInfos({ cliOptions: {}, options: { path: tempDir } })).toEqual({});
-  });
-
-  it('works in single-package repo (old signature)', () => {
-    const repo = singleFactory.cloneRepository();
-    // eslint-disable-next-line @ms-cloudpack/no-deprecated
-    const packageInfos = getPackageInfos(repo.rootPath);
-    // Verify all the properties for this case
-    expect(packageInfos).toEqual({
-      foo: {
-        name: 'foo',
-        version: '1.0.0',
-        dependencies: { bar: '1.0.0', baz: '1.0.0' },
-        packageJsonPath: path.join(repo.rootPath, 'package.json'),
-      },
-    });
   });
 
   it('works in single-package repo', () => {
@@ -116,15 +89,6 @@ describe('getPackageInfos', () => {
     // prettier-ignore
     foo: { name: 'foo', version: '1.0.0',  dependencies: { bar: '^1.3.4' }, packageJsonPath: '<root>/packages/foo/package.json' },
   };
-
-  // both yarn and npm define "workspaces" in package.json
-  it('works in yarn/npm monorepo (old signature)', () => {
-    const repo = monorepoFactory.cloneRepository();
-    // Start from another cwd to make sure it works
-    // eslint-disable-next-line @ms-cloudpack/no-deprecated
-    const packageInfos = getPackageInfos(repo.pathTo('packages/foo'));
-    expect(cleanPaths(repo.rootPath, packageInfos)).toEqual(expectedYarnPackages);
-  });
 
   it('works in yarn/npm monorepo', () => {
     // With the new signature, path is assumed to be the root, so git isn't needed

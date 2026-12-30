@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+
+  "description": "Recommended config which is intended to be appropriate for most projects.",
+
+  "extends": [
+    "github>microsoft/beachball//renovate/presets/base",
+    "github>microsoft/beachball//renovate/presets/customTagActions",
+    "github>microsoft/beachball//renovate/presets/dependencyDashboardMajor",
+    "github>microsoft/beachball//renovate/presets/groupReact"
+  ]
+}

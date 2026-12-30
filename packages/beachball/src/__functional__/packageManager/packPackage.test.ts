@@ -1,23 +1,23 @@
-import { describe, expect, it, beforeEach, jest, afterEach } from '@jest/globals';
-import fs from 'fs';
-import path from 'path';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
-import { removeTempDir, tmpdir } from '../../__fixtures__/tmpdir';
-import type * as npmModuleType from '../../packageManager/npm';
-import type { NpmResult } from '../../packageManager/npm';
-import { packPackage } from '../../packageManager/packPackage';
-import type { PackageInfo } from '../../types/PackageInfo';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { initMockLogs, removeTempDir, tmpdir, writeJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getMockNpmPackName, initNpmMock } from '../../__fixtures__/mockNpm';
-import { writeJson } from '../../object/writeJson';
+import { mockSpawnSuccess, MockSubprocessError } from '../../__fixtures__/mockSpawnResult';
+import { getDefaultOptions } from '../../options/getDefaultOptions';
+import type * as npmModuleType from '../../packageManager/npm';
+import { packPackage } from '../../packageManager/packPackage';
+import type { BeachballOptions } from '../../types/BeachballOptions';
+import type { PackageInfo } from '../../types/PackageInfo';
 
 // Spawning actual npm is slow, so mock it for most of these tests.
 // A couple tests also use the real npm command.
 jest.mock('../../packageManager/npm');
-// jest.mock('npm-registry-fetch');
 const { npm: actualNpm } = jest.requireActual<typeof npmModuleType>('../../packageManager/npm');
 
 describe('packPackage', () => {
   const npmMock = initNpmMock();
+  const defaultOptions = getDefaultOptions();
   let tempRoot: string;
   let tempPackageJsonPath = '';
   let tempPackPath: string;
@@ -57,6 +57,7 @@ describe('packPackage', () => {
     writeJson(tempPackageJsonPath, testPkg.json);
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [[testPkg.name]],
     });
@@ -76,11 +77,42 @@ describe('packPackage', () => {
     expect(allLogs).toMatch(`Packed ${testPkg.spec} to ${outFile}`);
   });
 
+  it.each(['string', 'function'] as const)('packs from %s publishRoot', async publishRootType => {
+    const testPkg = getTestPackage('testpkg');
+    const alternateRoot = path.join(tempRoot, 'dist');
+    fs.mkdirSync(alternateRoot);
+    writeJson(path.join(alternateRoot, 'package.json'), testPkg.json);
+
+    const publishRoot =
+      publishRootType === 'function'
+        ? jest.fn((_params: { packageRoot: string; options: BeachballOptions }) => 'dist')
+        : 'dist';
+    const options = {
+      ...defaultOptions,
+      packToPath: tempPackPath,
+      layers: [[testPkg.name]],
+      publishRoot,
+    };
+    const packResult = await packPackage(testPkg.info, options);
+
+    expect(packResult).toBe(true);
+    if (typeof publishRoot === 'function') {
+      expect(publishRoot).toHaveBeenCalledWith({ packageRoot: tempRoot, options });
+    }
+    expect(npmMock.mock).toHaveBeenCalledWith(
+      ['pack', '--loglevel', 'warn'],
+      expect.objectContaining({ cwd: alternateRoot })
+    );
+    expect(fs.existsSync(path.join(tempPackPath, '1', testPkg.packName))).toBe(true);
+    expect(fs.existsSync(path.join(alternateRoot, testPkg.packName))).toBe(false);
+  });
+
   it('packs scoped package', async () => {
     const testPkg = getTestPackage('@foo/bar');
     writeJson(tempPackageJsonPath, testPkg.json);
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [[testPkg.name]],
     });
@@ -109,6 +141,7 @@ describe('packPackage', () => {
     layers[1].push(testPkg.name);
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers,
     });
@@ -135,6 +168,7 @@ describe('packPackage', () => {
     layers[2].push(testPkg.name);
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers,
     });
@@ -158,6 +192,7 @@ describe('packPackage', () => {
     writeJson(tempPackageJsonPath, testPkg.json);
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [['otherpkg']],
     });
@@ -170,11 +205,10 @@ describe('packPackage', () => {
   it('handles failure packing', async () => {
     const testPkg = getTestPackage('testpkg');
     // It's difficult to simulate actual error conditions, so mock an npm call failure.
-    npmMock.setCommandOverride('pack', () =>
-      Promise.resolve({ success: false, stdout: 'oh no', all: 'oh no' } as NpmResult)
-    );
+    npmMock.setCommandOverride('pack', () => Promise.resolve(new MockSubprocessError({ output: 'oh no' })));
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [[testPkg.name]],
     });
@@ -190,11 +224,10 @@ describe('packPackage', () => {
 
   it('handles if filename is missing from output', async () => {
     const testPkg = getTestPackage('testpkg');
-    npmMock.setCommandOverride('pack', () =>
-      Promise.resolve({ success: true, stdout: 'not a file', all: 'not a file' } as NpmResult)
-    );
+    npmMock.setCommandOverride('pack', () => Promise.resolve(mockSpawnSuccess({ output: 'not a file' })));
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [[testPkg.name]],
     });
@@ -210,11 +243,10 @@ describe('packPackage', () => {
 
   it('handles if filename in output does not exist', async () => {
     const testPkg = getTestPackage('testpkg');
-    npmMock.setCommandOverride('pack', () =>
-      Promise.resolve({ success: true, stdout: 'nope.tgz', all: 'nope.tgz' } as NpmResult)
-    );
+    npmMock.setCommandOverride('pack', () => Promise.resolve(mockSpawnSuccess({ output: 'nope.tgz' })));
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [[testPkg.name]],
     });
@@ -238,6 +270,7 @@ describe('packPackage', () => {
     const origPath = path.join(tempRoot, testPkg.packName);
 
     const packResult = await packPackage(testPkg.info, {
+      ...defaultOptions,
       packToPath: tempPackPath,
       layers: [[testPkg.name]],
     });
@@ -265,6 +298,7 @@ describe('packPackage', () => {
       writeJson(tempPackageJsonPath, testPkg.json);
 
       const packResult = await packPackage(testPkg.info, {
+        ...defaultOptions,
         packToPath: tempPackPath,
         layers: [[testPkg.name]],
       });

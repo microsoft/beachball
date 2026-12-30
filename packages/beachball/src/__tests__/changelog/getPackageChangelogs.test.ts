@@ -3,6 +3,7 @@ import { getPackageChangelogs } from '../../changelog/getPackageChangelogs';
 import type { ChangeFileInfo, ChangeSet } from '../../types/ChangeInfo';
 import { makePackageInfos, type PartialPackageInfos } from '../../__fixtures__/packageInfos';
 import { getFileAddedHash } from 'workspace-tools';
+import { generateTag } from '../../bump/calculatePackageTags';
 
 type PartialBumpInfo = Parameters<typeof getPackageChangelogs>[0];
 
@@ -28,14 +29,20 @@ describe('getPackageChangelogs', () => {
   function getPackageChangelogsWrapper(
     bumpInfo: Pick<PartialBumpInfo, 'calculatedChangeTypes' | 'dependentChangedBy'> & {
       packageInfos: PartialPackageInfos;
+      packageTags?: PartialBumpInfo['packageTags'];
       /** Changed package names or change file info (must include `packageName`) */
       changes: (string | Partial<ChangeFileInfo>)[];
     },
     options?: Partial<Parameters<typeof getPackageChangelogs>[1]>
   ) {
+    const packageInfos = makePackageInfos(bumpInfo.packageInfos);
+    const packageTags =
+      bumpInfo.packageTags ??
+      Object.fromEntries(Object.values(packageInfos).map(p => [p.name, [{ tag: generateTag(p.name, p.version) }]]));
     return getPackageChangelogs(
       {
-        packageInfos: makePackageInfos(bumpInfo.packageInfos),
+        packageInfos,
+        packageTags,
         calculatedChangeTypes: bumpInfo.calculatedChangeTypes,
         dependentChangedBy: bumpInfo.dependentChangedBy,
         changeFileChangeInfos: bumpInfo.changes.map((change): ChangeSet[number] => {
@@ -115,6 +122,31 @@ describe('getPackageChangelogs', () => {
     expect(getFileAddedHashMock).toHaveBeenCalledTimes(2);
   });
 
+  it('omits tag when the package has no precomputed tag', () => {
+    const changelogs = getPackageChangelogsWrapper({
+      packageInfos: { foo: { version: '1.0.0' } },
+      calculatedChangeTypes: { foo: 'patch' },
+      changes: ['foo'],
+      packageTags: { foo: undefined },
+    });
+
+    expect(changelogs.foo.version).toBe('1.0.0');
+    expect(changelogs.foo.tag).toBeUndefined();
+  });
+
+  it('uses the first precomputed tag from packageTags', () => {
+    const changelogs = getPackageChangelogsWrapper({
+      packageInfos: { foo: { version: '1.0.0' } },
+      calculatedChangeTypes: { foo: 'patch' },
+      changes: ['foo'],
+      packageTags: {
+        foo: [{ tag: 'primary-tag', isCustom: true }, { tag: 'foo_v1.0.0' }, { tag: 'tertiary-tag', isCustom: true }],
+      },
+    });
+
+    expect(changelogs.foo.tag).toBe('primary-tag');
+  });
+
   it('preserves custom properties from change files', () => {
     const changelogs = getPackageChangelogsWrapper({
       packageInfos: { foo: { version: '1.0.0' } },
@@ -122,6 +154,20 @@ describe('getPackageChangelogs', () => {
       changes: [{ packageName: 'foo', extra: 'prop' }],
     });
     expect(changelogs.foo.comments.patch![0]).toMatchObject({ extra: 'prop' });
+  });
+
+  it('omits the author property when the change has no email', () => {
+    const changelogs = getPackageChangelogsWrapper({
+      packageInfos: { foo: { version: '1.0.0' } },
+      calculatedChangeTypes: { foo: 'patch' },
+      changes: [{ packageName: 'foo', email: undefined }],
+    });
+
+    expect(changelogs.foo.comments.patch![0]).toEqual({
+      comment: 'comment for foo',
+      commit,
+      package: 'foo',
+    });
   });
 
   it('records dependent bumps', () => {
@@ -139,8 +185,8 @@ describe('getPackageChangelogs', () => {
     expect(changelogs.bar).toEqual({
       comments: {
         patch: [
-          // IMPORTANT: this should not record an actual commit hash, because it will be incorrect
-          { author: 'beachball', package: 'bar', comment: 'Bump foo to v1.0.0', commit: 'not available' },
+          // IMPORTANT: this should omit the commit hash because it does not exist yet
+          { author: 'beachball', package: 'bar', comment: 'Bump foo to v1.0.0' },
         ],
       },
       date: expect.any(Date),

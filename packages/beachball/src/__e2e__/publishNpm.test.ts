@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import fs from 'fs';
-import path from 'path';
+import { initMockLogs, removeTempDir, tmpdir } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import path from 'node:path';
 import { generateChangeFiles } from '../__fixtures__/changeFiles';
 import { defaultRemoteBranchName } from '../__fixtures__/gitDefaults';
-import { initMockLogs } from '../__fixtures__/mockLogs';
 import { initNpmMock } from '../__fixtures__/mockNpm';
 import { deepFreezeProperties } from '../__fixtures__/object';
 import type { Repository } from '../__fixtures__/repository';
 import { RepositoryFactory } from '../__fixtures__/repositoryFactory';
-import { removeTempDir, tmpdir } from '../__fixtures__/tmpdir';
 import { publish } from '../commands/publish';
 import { createCommandContext } from '../monorepo/createCommandContext';
-import { getParsedOptions } from '../options/getOptions';
+import { getOptions as _getOptions } from '../options/getOptions';
 import type { ParsedOptions, RepoOptions } from '../types/BeachballOptions';
 import { validate } from '../validation/validate';
 
@@ -24,7 +23,6 @@ import { validate } from '../validation/validate';
 // If an issue is found in the future that could only be caught by this test using real npm,
 // a new test file with a real registry should be created to cover that specific scenario.
 jest.mock('../packageManager/npm');
-// jest.mock('npm-registry-fetch');
 
 describe('publish command (npm)', () => {
   const npmMock = initNpmMock();
@@ -38,8 +36,8 @@ describe('publish command (npm)', () => {
   /**
    * Get options with defaults including skipping git stuff
    */
-  function getOptions(repoOptions?: Partial<RepoOptions>) {
-    const parsedOptions = getParsedOptions({
+  async function getOptions(repoOptions?: Partial<RepoOptions>) {
+    const parsedOptions = await _getOptions({
       cwd: repo!.rootPath,
       argv: ['node', 'beachball', 'publish', '--yes'],
       env: {},
@@ -87,7 +85,7 @@ describe('publish command (npm)', () => {
     repo = repositoryFactory.cloneRepository();
     packToPath = tmpdir({ prefix: 'beachball-pack-' });
 
-    const { options, parsedOptions } = getOptions({ packToPath });
+    const { options, parsedOptions } = await getOptions({ packToPath });
     generateChangeFiles(['foo'], options);
     await publishWrapper(parsedOptions);
 
@@ -108,7 +106,7 @@ describe('publish command (npm)', () => {
     });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foopkg'], options);
 
     // If there's only the private package with a change file, nothing happens
@@ -157,6 +155,7 @@ describe('publish command (npm)', () => {
 
       [log] Removing change files:
       [log] - publicpkg-<guid>.json
+      [log]
       [log] Validating new package versions...
 
       [log] Package versions are OK to publish:
@@ -189,15 +188,14 @@ describe('publish command (npm)', () => {
     npmMock.publishPackage(repositoryFactory.fixture.folders.packages.bar);
     npmMock.publishPackage(repositoryFactory.fixture.folders.packages.baz);
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['foo', 'bar'], options);
 
     await publishWrapper(parsedOptions);
 
     expect(npmMock.getPublishedPackage('foo')!.version).toEqual('1.1.0');
     expect(npmMock.getPublishedPackage('bar')!.version).toEqual('1.4.0');
-    expect(npmMock.mock).toHaveBeenCalledTimes(4);
-    // expect(npmMock.mock).toHaveBeenCalledTimes(2);
+    expect(npmMock.mock).toHaveBeenCalledTimes(2);
     expect(logs.mocks.error).not.toHaveBeenCalled();
   });
 
@@ -207,7 +205,7 @@ describe('publish command (npm)', () => {
 
     repo.updateJsonFile('packages/bar/package.json', { private: true });
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
     generateChangeFiles(['bar', 'fake'], options);
 
     // initial validate() isn't relevant here

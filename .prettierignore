@@ -1,6 +1,9 @@
 .yarn/
+*.bicep
+*.fixture
 *.log
 *.patch
+*.sh
 *.snap
 *.styl
 *.svg
@@ -22,3 +25,4 @@ LICENSE
 node_modules/
 SECURITY.md
 yarn.lock
+actions/*/dist/

@@ -1,20 +1,23 @@
-import path from 'path';
-import fs from 'fs';
-import type { PackageInfo } from '../types/PackageInfo';
-import { getPackageChangelogs } from './getPackageChangelogs';
-import { renderChangelog } from './renderChangelog';
-import { renderJsonChangelog } from './renderJsonChangelog';
-import type { BeachballOptions } from '../types/BeachballOptions';
-import type { BumpInfo } from '../types/BumpInfo';
+import fs from 'node:fs';
+import path from 'node:path';
 import { isPathIncluded } from '../monorepo/isPathIncluded';
-import type { PackageChangelog, ChangelogJson } from '../types/ChangeLog';
-import { mergeChangelogs } from './mergeChangelogs';
-import { prepareChangelogPaths } from './prepareChangelogPaths';
 import { readJson } from '../object/readJson';
 import { writeJson } from '../object/writeJson';
+import type { BeachballOptions } from '../types/BeachballOptions';
+import type { BumpInfo } from '../types/BumpInfo';
+import type { ChangelogJson, PackageChangelog } from '../types/ChangeLog';
+import type { PackageInfo } from '../types/PackageInfo';
+import { getPackageChangelogs } from './getPackageChangelogs';
+import { mergeChangelogs } from './mergeChangelogs';
+import { prepareChangelogPaths } from './prepareChangelogPaths';
+import { renderChangelog } from './renderChangelog';
+import { renderJsonChangelog } from './renderJsonChangelog';
 
 export async function writeChangelog(
-  bumpInfo: Pick<BumpInfo, 'changeFileChangeInfos' | 'calculatedChangeTypes' | 'dependentChangedBy' | 'packageInfos'>,
+  bumpInfo: Pick<
+    BumpInfo,
+    'changeFileChangeInfos' | 'calculatedChangeTypes' | 'dependentChangedBy' | 'packageInfos' | 'packageTags'
+  >,
   options: Pick<BeachballOptions, 'changeDir' | 'changelog' | 'generateChangelog' | 'path'>
 ): Promise<void> {
   const { packageInfos } = bumpInfo;
@@ -45,10 +48,10 @@ export async function writeChangelog(
  * @returns The list of directories where grouped changelogs were written.
  */
 async function writeGroupedChangelog(
-  bumpInfo: Pick<BumpInfo, 'changeFileChangeInfos' | 'calculatedChangeTypes' | 'packageInfos'>,
+  bumpInfo: Pick<BumpInfo, 'changeFileChangeInfos' | 'calculatedChangeTypes' | 'packageInfos' | 'packageTags'>,
   options: Pick<BeachballOptions, 'changeDir' | 'changelog' | 'generateChangelog' | 'path'>
 ): Promise<string[]> {
-  const { packageInfos } = bumpInfo;
+  const { packageInfos, packageTags } = bumpInfo;
 
   // Get the changelog groups with absolute paths.
   const changelogGroups = options.changelog?.groups?.map(({ changelogPath, ...rest }) => ({
@@ -69,8 +72,7 @@ async function writeGroupedChangelog(
   // Validate groups and initialize groupedChangelogs
   for (const group of changelogGroups) {
     const { changelogAbsDir } = group;
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion, @ms-cloudpack/no-deprecated
-    const mainPackageName = group.mainPackageName ?? group.masterPackageName!;
+    const mainPackageName = group.mainPackageName;
     const mainPackage = packageInfos[mainPackageName];
     if (!mainPackage) {
       console.warn(`main package ${mainPackageName} does not exist.`);
@@ -89,7 +91,7 @@ async function writeGroupedChangelog(
     const relativePath = path.relative(options.path, packagePath);
 
     for (const group of changelogGroups) {
-      const isInGroup = isPathIncluded(relativePath, group.include, group.exclude);
+      const isInGroup = isPathIncluded({ relativePath, include: group.include, exclude: group.exclude });
       if (isInGroup) {
         groupedChangelogs[group.changelogAbsDir].changelogs.push(changelogs[pkg]);
       }
@@ -98,7 +100,11 @@ async function writeGroupedChangelog(
 
   // Write each grouped changelog if it's not empty
   for (const [groupAbsDir, group] of Object.entries(groupedChangelogs)) {
-    const groupedChangelog = mergeChangelogs(group.changelogs, group.mainPackage);
+    const groupedChangelog = mergeChangelogs(
+      group.changelogs,
+      group.mainPackage,
+      packageTags[group.mainPackage.name]?.[0]?.tag
+    );
     if (groupedChangelog) {
       await writeChangelogFiles({
         options,

@@ -1,0 +1,6 @@
+{
+  "type": "none",
+  "comment": "Update development dependency nano-spawn to v3",
+  "packageName": "@microsoft/m365-renovate-config",
+  "email": "5864305+ecraig12345@users.noreply.github.com"
+}

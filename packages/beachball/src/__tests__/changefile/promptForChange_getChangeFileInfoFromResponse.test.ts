@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import { _getChangeFileInfoFromResponse, type ChangePromptResponse } from '../../changefile/promptForChange';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
 import type { ChangeType } from '../../types/ChangeInfo';
 
 /**
@@ -13,7 +13,7 @@ describe('promptForChange _getChangeFileInfoFromResponse', () => {
   const defaultParams: Omit<Parameters<typeof _getChangeFileInfoFromResponse>[0], 'response'> = {
     pkg,
     options: { message: '' },
-    email: null,
+    email: undefined,
   };
 
   const logs = initMockLogs();
@@ -24,15 +24,27 @@ describe('promptForChange _getChangeFileInfoFromResponse', () => {
       type: 'patch',
       comment,
       packageName: pkg,
-      email: 'email not defined',
-      dependentChangeType: 'patch',
     });
     expect(logs.mocks.log).not.toHaveBeenCalled();
   });
 
-  it('uses dependentChangeType none if response.type is none', () => {
+  it('includes email if provided', () => {
+    const change = _getChangeFileInfoFromResponse({
+      ...defaultParams,
+      email: 'user@example.com',
+      response: { comment, type: 'patch' },
+    });
+    expect(change).toEqual({
+      type: 'patch',
+      comment,
+      packageName: pkg,
+      email: 'user@example.com',
+    });
+  });
+
+  it('omits dependentChangeType if response.type is none', () => {
     const change = _getChangeFileInfoFromResponse({ ...defaultParams, response: { comment, type: 'none' } });
-    expect(change).toMatchObject({ type: 'none', dependentChangeType: 'none' });
+    expect(change).toEqual({ type: 'none', comment, packageName: pkg });
     expect(logs.mocks.log).not.toHaveBeenCalled();
   });
 
@@ -42,7 +54,8 @@ describe('promptForChange _getChangeFileInfoFromResponse', () => {
       response: { comment },
       options: { type: 'minor', message: '' },
     });
-    expect(change).toMatchObject({ type: 'minor', dependentChangeType: 'patch' });
+    expect(change).toMatchObject({ type: 'minor' });
+    expect(change).not.toHaveProperty('dependentChangeType');
     expect(logs.mocks.log).not.toHaveBeenCalled();
   });
 
@@ -58,7 +71,8 @@ describe('promptForChange _getChangeFileInfoFromResponse', () => {
 
   it('warns and defaults to none if response.type and options.type are unspecified', () => {
     const change = _getChangeFileInfoFromResponse({ ...defaultParams, response: { comment } });
-    expect(change).toMatchObject({ type: 'none', dependentChangeType: 'none' });
+    expect(change).toMatchObject({ type: 'none' });
+    expect(change).not.toHaveProperty('dependentChangeType');
     expect(logs.mocks.log).toHaveBeenCalledTimes(2);
     expect(logs.getMockLines('log')).toMatchInlineSnapshot(`
         "WARN: change type 'none' assumed by default

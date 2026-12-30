@@ -1,0 +1,4 @@
+{
+  "extends": "@microsoft/beachball-scripts/config/tsconfig.bundled.json",
+  "include": ["src"]
+}

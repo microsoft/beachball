@@ -50,19 +50,32 @@ export type BumpInfo = {
 
   /** Set of packages that are in scope for this bump */
   scopedPackages: ScopedPackages;
+
+  /**
+   * Map from package name to the git tag(s) that will be created for it during publish.
+   * It **only** includes the packages valid for tagging per `getPackagesToPublish`
+   * (this includes packages with `shouldPublish: false`).
+   *
+   * - `undefined` or not set for a package means no tag will be created (`gitTags` disabled
+   *   for the package and no `getGitTag` override, or `getGitTag` returned `null`).
+   * - When defined, this is a non-empty array of tags. The first entry is the "primary"
+   *   tag used in changelog metadata. All entries are created as git tags by `tagPackages`.
+   *
+   * This is computed once at the end of `bumpInMemory` so that changelog generation and
+   * `tagPackages` agree on what tag(s) will exist.
+   */
+  packageTags: { readonly [pkgName: string]: readonly PackageTag[] | undefined };
+};
+
+export type PackageTag = {
+  readonly tag: string;
+  /**
+   * Whether this differs from the default `${name}_v${version}` tag.
+   * Any custom tags will be force-pushed, under the assumption that they may be intended to
+   * follow a specific package across versions.
+   */
+  readonly isCustom?: boolean;
 };
 
 /** Dependents cache (child points to parents): if A depends on B, then `{ B: [A] }` */
 export type PackageDependents = { readonly [pkgName: string]: ReadonlyArray<string> };
-
-/**
- * Bump info with additional property set/used only during publishing (not while calculating
- * packages to bump).
- */
-export type PublishBumpInfo = BumpInfo & {
-  /**
-   * Set of packages detected in this info which weren't previously published and didn't have
-   * change files. (Only populated if `options.new` is set.)
-   */
-  newPackages?: ReadonlyArray<string>;
-};

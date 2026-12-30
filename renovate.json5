@@ -1,30 +1,25 @@
 // Available options:
 // https://docs.renovatebot.com/configuration-options/
 
-// M365 presets:
-// https://github.com/microsoft/m365-renovate-config
-
 // NOTE: Renovate only allows comments in .json5 files, but this isn't well-supported by
 // Prettier + VS Code. Workaround is to configure tools to treat the file as JSONC
 // (in .prettierrc and .vscode/settings.json).
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "github>microsoft/m365-renovate-config",
-    "github>microsoft/m365-renovate-config:disableEsmVersions",
-    "github>microsoft/m365-renovate-config:groupMore",
-    "github>microsoft/m365-renovate-config:groupTypes",
-    "github>microsoft/m365-renovate-config:keepFresh"
-    // TODO (release): re-enable and remove special rules
-    // "github>microsoft/m365-renovate-config:restrictNode(22)"
+    "github>microsoft/beachball//renovate/presets/default",
+    "github>microsoft/beachball//renovate/presets/disableEsmVersions",
+    "github>microsoft/beachball//renovate/presets/groupMore",
+    "github>microsoft/beachball//renovate/presets/groupTypes",
+    "github>microsoft/beachball//renovate/presets/keepFresh",
+    "github>microsoft/beachball//renovate/presets/restrictNode(22)"
   ],
+
+  "ignorePaths": ["**/node_modules/**", "**/__*/**", "**/.yarn/**"],
 
   "gitAuthor": "Renovate Bot <renovate@whitesourcesoftware.com>",
 
   "labels": ["renovate"],
-
-  "reviewers": ["ecraig12345", "kenotron"],
-  "reviewersSampleSize": 1,
 
   // For some reason Renovate is detecting that the repo uses semantic commits
   "semanticCommits": "disabled",
@@ -54,21 +49,25 @@
     }
   },
 
-  "baseBranchPatterns": ["main", "v2"],
+  // Only check these managers for efficiency
+  "enabledManagers": ["custom.regex", "azure-pipelines", "bicep", "github-actions", "npm", "nvm"],
+
+  "customManagers": [
+    {
+      // Look for "using: 'nodeX'" in action.yaml files
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|\\/)action\\.ya?ml$/"],
+      "matchStrings": ["using: 'node(?<currentValue>\\d+)'"],
+      "depNameTemplate": "@types/node",
+      "datasourceTemplate": "npm"
+    }
+  ],
 
   "packageRules": [
     {
-      // get latest workspace-tools in main (dev) only
-      "matchBaseBranches": ["main"],
       "matchPackageNames": ["workspace-tools"],
       "matchUpdateTypes": ["major", "minor"],
       "dependencyDashboardApproval": false
-    },
-    {
-      // updates disabled for v2 due to node 14 incompatibility
-      "matchBaseBranches": ["v2"],
-      "matchPackageNames": ["lage", "normalized-tmpdir"],
-      "enabled": false
     },
     {
       "matchDepTypes": ["devDependencies"],
@@ -82,21 +81,34 @@
         "executionMode": "branch"
       }
     },
-
-    // Temporary replacement for restrictNode
     {
-      "matchBaseBranches": ["v2"],
-      "matchPackageNames": ["@types/node", "node", "nodejs/node", "node-version"],
-      "allowedVersions": "14"
+      // These are bundled into @microsoft/esrp-npm-release and must be treated as production dependencies.
+      "matchFileNames": ["packages/esrp-npm-release/package.json"],
+      "matchDepTypes": ["devDependencies"],
+      "matchPackageNames": ["@azure/*", "jws", "nano-spawn", "yazl"],
+      "commitMessageTopic": "dependency {{{depName}}}",
+      "postUpgradeTasks": {
+        "commands": [
+          "git add --all",
+          "npx beachball@latest change --no-fetch --no-commit --type patch --message '{{{commitMessage}}}'",
+          "git reset"
+        ],
+        "fileFilters": ["**/*"],
+        "executionMode": "branch"
+      }
     },
     {
-      "matchBaseBranches": ["main"],
-      "matchPackageNames": ["@types/node", "node", "nodejs/node", "node-version"],
-      "allowedVersions": "22"
+      "groupName": "github action packages",
+      "matchPackageNames": ["@actions/*"],
+      "matchManagers": ["npm"]
     },
     {
-      "matchManagers": ["npm"],
-      "constraintsFiltering": "strict"
+      "groupName": "vuepress",
+      "matchPackageNames": ["vuepress", "@vuepress/*"],
+      // Follow this tag until 2.x is released as latest, and reduce frequency of auto-updates
+      "followTag": "next",
+      // Every other month starting in January, on the 1st before 5am Pacific.
+      "schedule": ["* 0-4 1 */2 *"]
     }
   ]
 }

@@ -1,26 +1,24 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import fs from 'fs';
-import path from 'path';
-import { addGitObserver, catalogsToYaml, clearGitObservers, type Catalogs } from 'workspace-tools';
+import { initMockLogs, readJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import { addGitObserver, catalogsToYaml, clearGitObservers, getPackageInfo, type Catalogs } from 'workspace-tools';
 import { generateChangeFiles, getChangeFiles } from '../__fixtures__/changeFiles';
 import { defaultBranchName, defaultRemoteBranchName } from '../__fixtures__/gitDefaults';
-import { initMockLogs } from '../__fixtures__/mockLogs';
 import { _mockNpmPublish, initNpmMock } from '../__fixtures__/mockNpm';
 import { deepFreezeProperties } from '../__fixtures__/object';
 import type { Repository } from '../__fixtures__/repository';
 import { RepositoryFactory, type RepoFixture } from '../__fixtures__/repositoryFactory';
 import { publish } from '../commands/publish';
 import { getPackageInfos } from '../monorepo/getPackageInfos';
-import { readJson } from '../object/readJson';
-import { getParsedOptions } from '../options/getOptions';
+import { getOptions as _getOptions } from '../options/getOptions';
 import type { ParsedOptions, RepoOptions } from '../types/BeachballOptions';
 import type { PackageJson } from '../types/PackageInfo';
 import { validate } from '../validation/validate';
 
 // These tests are slow, so they should only cover E2E publishing scenarios that can't be fully
 // covered by lower-level tests (such as publishToRegistry or bumping functional tests), and a
-// few all-up scenarios as sanity checks. Tests specific to git or npm scenarios should
-// potentially go in publishGit.test.ts or publishNpm.test.ts instead.
+// few all-up scenarios as sanity checks. Git scenarios should go in bumpAndPush functional
+// tests where possible, and npm scenarios should potentially go in publishNpm.test.ts instead.
 //
 // Spawning actual npm to run commands against a fake registry is extremely slow, so mock it for
 // this test (packagePublish covers the more complete npm registry scenario).
@@ -28,7 +26,6 @@ import { validate } from '../validation/validate';
 // If an issue is found in the future that could only be caught by this test using real npm,
 // a new test file with a real registry should be created to cover that specific scenario.
 jest.mock('../packageManager/npm');
-// jest.mock('npm-registry-fetch');
 
 describe('publish command (e2e)', () => {
   const npmMock = initNpmMock();
@@ -39,8 +36,8 @@ describe('publish command (e2e)', () => {
   // show error logs for these tests
   initMockLogs({ alsoLog: ['error'] });
 
-  function getOptions(repoOptions?: Partial<RepoOptions>, extraArgv?: string[]) {
-    const parsedOptions = getParsedOptions({
+  async function getOptions(repoOptions?: Partial<RepoOptions>, extraArgv?: string[]) {
+    const parsedOptions = await _getOptions({
       cwd: repo!.rootPath,
       argv: ['node', 'beachball', 'publish', '--yes', ...(extraArgv || [])],
       env: {},
@@ -78,44 +75,89 @@ describe('publish command (e2e)', () => {
     repo = undefined;
   });
 
-  it('publishes a single package', async () => {
-    repositoryFactory = new RepositoryFactory('single');
-    repo = repositoryFactory.cloneRepository();
+  // This test documents a mix of reasonable and odd behavior with option combinations
+  // (will be fixed in a future change)
+  it.each([['publish'], ['publish --no-push'], ['publish --no-publish']])(
+    'handles single-package publishing with %s',
+    async command => {
+      const argv = command.split(' ').slice(1);
+      const publishes = !argv.includes('--no-publish');
+      const pushes = !argv.includes('--no-push');
 
-    // Using fetch: false in tests where it's irrelevant should be a bit faster.
-    // Use a git observer to verify that no fetch occurs.
-    const { options, parsedOptions } = getOptions({ fetch: false });
+      repositoryFactory = new RepositoryFactory('single');
+      repo = repositoryFactory.cloneRepository();
 
-    generateChangeFiles(['foo'], options);
-    repo.push();
+      const { options, parsedOptions } = await getOptions(undefined, argv);
 
-    addGitObserver(args => {
-      // no fetch when flag set to false
-      expect(args[0]).not.toBe('fetch');
-    });
+      generateChangeFiles(['foo'], options);
+      repo.push();
 
-    await publishWrapper(parsedOptions);
+      const originalHash = repo.getCurrentHash();
+      const originalPackage = readJson<PackageJson>(repo.pathTo('package.json'));
+      expect(repo.status()).toEqual([]);
 
-    const publishedFoo = npmMock.getPublishedVersions('foo');
-    expect(publishedFoo).toEqual({
-      versions: ['1.1.0'],
-      'dist-tags': { latest: '1.1.0' },
-    });
+      await publishWrapper(parsedOptions);
 
-    repo.checkout(defaultBranchName);
-    repo.pull();
-    expect(repo.getCurrentTags()).toEqual(['foo_v1.1.0']);
+      // Package is published to npm if --publish (default)
+      if (publishes) {
+        expect(npmMock.getPublishedVersions('foo')).toEqual({ versions: ['1.1.0'], 'dist-tags': { latest: '1.1.0' } });
+      } else {
+        expect(npmMock.getPublishedVersions('foo')).toBeUndefined();
+      }
 
-    // Also verify it's correct on disk
-    const newPackageInfos = getPackageInfos(parsedOptions);
-    expect(newPackageInfos.foo.version).toBe('1.1.0');
-  });
+      // Check before pulling: cleanup restores the original branch, but does not advance its HEAD.
+      expect(repo.getCurrentBranch()).toBe(defaultBranchName);
+      expect(repo.getBranches()).toEqual([defaultBranchName]);
+      // No tags added pointing to original commit
+      expect(repo.getCurrentTags()).toEqual([]);
+      // COMMITTED state hasn't changed (there may be uncommitted changes, below)
+      expect(repo.getCurrentHash()).toBe(originalHash);
+      expect(JSON.parse(repo.git(['show', 'HEAD:package.json']).stdout)).toEqual(originalPackage);
+
+      // Get the actual remote refs after publishing
+      const remoteRefs = repo.getRemoteRefs();
+      const remoteHash = remoteRefs.branches?.[defaultBranchName] ?? '';
+
+      if (pushes) {
+        // --push (default): the bump is committed and pushed, AND local state is reverted
+        // (same hash + empty status => local state has been reverted)
+        expect(repo.status()).toEqual([]);
+        // tag exists locally
+        expect(repo.getTags()).toEqual(['foo_v1.1.0']);
+        // remote branch and tags are updated
+        expect(remoteRefs).toEqual({
+          branches: { [defaultBranchName]: expect.not.stringContaining(originalHash) },
+          tags: { 'foo_v1.1.0': expect.anything() },
+        });
+        // local ref of remote is already updated
+        expect(repo.git(['rev-parse', defaultRemoteBranchName]).stdout.trim()).toEqual(remoteHash);
+
+        // Only if --push: pull and check the updated contents
+        repo.pull();
+        expect(repo.getCurrentHash()).toBe(remoteHash);
+        expect(readJson<PackageJson>(repo.pathTo('package.json')).version).toBe('1.1.0');
+        expect(getChangeFiles(options)).toEqual([]);
+        expect(fs.readFileSync(repo.pathTo('CHANGELOG.md'), 'utf8')).toContain('1.1.0');
+        expect(repo.getCurrentTags()).toEqual(['foo_v1.1.0']);
+      } else {
+        // --no-push: the bump is not committed and is left in the local tree
+        // (this is the main case where behavior should be reconsidered)
+        expect(readJson<PackageJson>(repo.pathTo('package.json')).version).toEqual('1.1.0');
+        expect(repo.status()).toEqual([expect.stringContaining(' D change/'), ' M package.json', '?? CHANGELOG.md']);
+        // no tags created
+        expect(repo.getTags()).toEqual([]);
+        // remote branch not updated, no tags created
+        expect(remoteRefs).toEqual({ branches: { [defaultBranchName]: originalHash } });
+        // because there were no remote updates, it's not necessary to pull and re-check
+      }
+    }
+  );
 
   it('can perform a successful npm publish in detached HEAD', async () => {
     repositoryFactory = new RepositoryFactory('single');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       push: false,
     });
 
@@ -136,7 +178,7 @@ describe('publish command (e2e)', () => {
     repositoryFactory = new RepositoryFactory('single');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
 
     generateChangeFiles(['foo'], options);
     repo.push();
@@ -181,7 +223,7 @@ describe('publish command (e2e)', () => {
     repositoryFactory = new RepositoryFactory('single');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions();
+    const { options, parsedOptions } = await getOptions();
 
     generateChangeFiles(['foo'], options);
     repo.push();
@@ -228,7 +270,7 @@ describe('publish command (e2e)', () => {
     repositoryFactory = new RepositoryFactory('single');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ bump: false, fetch: false });
+    const { options, parsedOptions } = await getOptions({ bump: false, fetch: false });
 
     generateChangeFiles(['foo'], options);
     repo.push();
@@ -252,13 +294,18 @@ describe('publish command (e2e)', () => {
     repositoryFactory = new RepositoryFactory('monorepo');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ fetch: false });
+    const { options, parsedOptions } = await getOptions({ fetch: false });
 
     // bump baz => dependent bump bar => dependent bump foo
     generateChangeFiles(['baz'], options);
     expect(repositoryFactory.fixture.folders.packages.foo.dependencies!.bar).toBeTruthy();
     expect(repositoryFactory.fixture.folders.packages.bar.dependencies!.baz).toBeTruthy();
     repo.push();
+
+    addGitObserver(args => {
+      // no fetch when flag set to false
+      expect(args[0]).not.toBe('fetch');
+    });
 
     // For this test, run validate first to simulate what the CLI does
     validate(parsedOptions, { checkDependencies: true });
@@ -283,35 +330,47 @@ describe('publish command (e2e)', () => {
     expect(newPackageInfos.baz.version).toBe('1.4.0');
   });
 
-  it('publishes new monorepo packages if requested', async () => {
-    // use a slightly smaller fixture to only publish one extra package
+  // A package with shouldPublish: false gets all steps of the publish process except npm publish
+  it('handles packages with shouldPublish:false', async () => {
     repositoryFactory = new RepositoryFactory({
       folders: {
-        packages: { foo: { version: '1.0.0' }, bar: { version: '1.3.4' } },
+        packages: {
+          foo: { version: '1.0.0', beachball: { shouldPublish: false } },
+          bar: { version: '1.0.0' },
+          baz: { version: '1.0.0', dependencies: { bar: '^1.0.0' } },
+        },
       },
     });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ new: true, fetch: false });
+    const { options, parsedOptions } = await getOptions({ fetch: false });
 
-    generateChangeFiles(['foo'], options);
+    generateChangeFiles(['foo', 'bar'], options);
     repo.push();
 
     await publishWrapper(parsedOptions);
 
-    expect(npmMock.getPublishedVersions('foo')).toEqual({ versions: ['1.1.0'], 'dist-tags': { latest: '1.1.0' } });
-    expect(npmMock.getPublishedVersions('bar')).toEqual({ versions: ['1.3.4'], 'dist-tags': { latest: '1.3.4' } });
+    // foo is not published, but the other two are
+    expect(npmMock.getPublishedVersions('foo')).toBeUndefined();
+    expect(npmMock.getPublishedVersions('bar')).toEqual({ versions: ['1.1.0'], 'dist-tags': { latest: '1.1.0' } });
+    expect(npmMock.getPublishedVersions('baz')).toEqual({ versions: ['1.0.1'], 'dist-tags': { latest: '1.0.1' } });
 
     repo.checkout(defaultBranchName);
     repo.pull();
-    expect(repo.getCurrentTags()).toEqual(['bar_v1.3.4', 'foo_v1.1.0']);
+    // foo is git tagged
+    expect(repo.getCurrentTags()).toEqual(['bar_v1.1.0', 'baz_v1.0.1', 'foo_v1.1.0']);
+
+    const newPackageInfos = getPackageInfos(parsedOptions);
+    // foo is bumped and committed with a changelog
+    expect(newPackageInfos.foo.version).toBe('1.1.0');
+    expect(fs.existsSync(repo.pathTo('packages/foo/CHANGELOG.md'))).toBe(true);
   });
 
   it('does not publish an out-of-scope package', async () => {
     repositoryFactory = new RepositoryFactory('monorepo');
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       scope: ['!packages/foo'],
       fetch: false,
     });
@@ -362,7 +421,7 @@ describe('publish command (e2e)', () => {
     });
     repo = repositoryFactory.cloneRepository();
 
-    const { options, parsedOptions } = getOptions({ bumpDeps: true, fetch: false });
+    const { options, parsedOptions } = await getOptions({ bumpDeps: true, fetch: false });
     generateChangeFiles([{ packageName: 'pkg-1', type: 'minor' }], options);
     repo.push();
 
@@ -414,25 +473,20 @@ describe('publish command (e2e)', () => {
     repositoryFactory = new RepositoryFactory('monorepo');
     repo = repositoryFactory.cloneRepository();
 
-    type ExtraPackageJson = PackageJson & {
-      customOnPublish?: { main: string };
-      customAfterPublish?: { notify: string };
+    const extra = {
+      customOnPublish: { main: 'lib/index.js' },
+      customAfterPublish: { notify: 'message' },
     };
-    const fooJsonRelative = 'packages/foo/package.json';
-    const fooJsonPath = repo.pathTo(fooJsonRelative);
-    const fooJsonPre = readJson<ExtraPackageJson>(fooJsonPath);
-    fooJsonPre.customOnPublish = { main: 'lib/index.js' };
-    fooJsonPre.customAfterPublish = { notify: 'message' };
-    repo.commitChange(fooJsonRelative, fooJsonPre);
+    type ExtraPackageJson = PackageJson & Partial<typeof extra>;
+    repo.updateJsonFile('packages/foo/package.json', extra, { commit: true });
 
     let notified: string | undefined;
 
-    const { options, parsedOptions } = getOptions({
+    const { options, parsedOptions } = await getOptions({
       fetch: false,
       hooks: {
         prepublish: (packagePath, name, version) => {
-          const packageJsonPath = path.join(packagePath, 'package.json');
-          const packageJson = readJson<ExtraPackageJson>(packageJsonPath);
+          const { packageJsonPath, ...packageJson } = getPackageInfo(packagePath)!;
           if (name === 'foo') {
             expect(version).toBe('1.1.0');
             expect(packageJson.version).toBe('1.1.0'); // bumped version
@@ -444,10 +498,9 @@ describe('publish command (e2e)', () => {
           }
         },
         postpublish: packagePath => {
-          const packageJsonPath = path.join(packagePath, 'package.json');
-          const packageJson = readJson<ExtraPackageJson>(packageJsonPath);
-          if (packageJson.customAfterPublish) {
-            notified = packageJson.customAfterPublish.notify;
+          const packageInfo = getPackageInfo(packagePath) as ExtraPackageJson;
+          if (packageInfo.customAfterPublish) {
+            notified = packageInfo.customAfterPublish.notify;
           }
         },
       },
@@ -469,7 +522,7 @@ describe('publish command (e2e)', () => {
 
     // All git results should still have previous information
     expect(repo.getCurrentTags()).toEqual(['foo_v1.1.0']);
-    const fooJsonPost = readJson<ExtraPackageJson>(fooJsonPath);
+    const fooJsonPost = getPackageInfo(repo.pathTo('packages/foo')) as ExtraPackageJson;
     expect(fooJsonPost.main).toBe('src/index.ts');
     expect(fooJsonPost.customOnPublish?.main).toBe('lib/index.js');
     expect(notified).toBe(fooJsonPost.customAfterPublish?.notify);

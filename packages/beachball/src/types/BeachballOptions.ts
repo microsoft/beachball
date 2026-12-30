@@ -1,16 +1,24 @@
 import type { AuthType } from './Auth';
+import type { BumpInfo } from './BumpInfo';
 import type { ChangeInfo, ChangeInfoMultiple, ChangeType } from './ChangeInfo';
-import type { ChangeFilePromptOptions } from './ChangeFilePrompt';
+import type { ChangeFileOptions } from './ChangeFileOptions';
 import type { ChangelogOptions } from './ChangelogOptions';
-import type { PackageInfos } from './PackageInfo';
+import type { PackageInfo, PackageInfos } from './PackageInfo';
 
-// TODO: this shouldn't include PackageOptions
-export type BeachballOptions = CliOptions & RepoOptions & PackageOptions;
+export type BeachballOptions = CliOptions & RepoOptions;
 
 /** Separate options objects, returned for reuse in `getPackageInfos`. */
 export interface ParsedOptions {
   /** Only the specified CLI options */
   cliOptions: Partial<CliOptions>;
+  /**
+   * Only the repo options (will also include the `branch` filled in).
+   * NOTE: This may include values that have been overridden by CLI options.
+   * This object should only be used when you need to specifically check the config file values.
+   */
+  repoOptions: Partial<RepoOptions>;
+  /** Path to the repo config file */
+  configPath: string | undefined;
   /** Merged repo-level options (includes repo, CLI, and defaults) */
   options: BeachballOptions;
 }
@@ -36,7 +44,6 @@ export interface CliOptions extends Pick<
   | 'gitTimeout'
   | 'keepChangeFiles'
   | 'message'
-  | 'new'
   | 'npmReadConcurrency'
   | 'packToPath'
   | 'path'
@@ -50,27 +57,35 @@ export interface CliOptions extends Pick<
   | 'timeout'
 > {
   /** Consider all packages to have changed */
-  all: boolean;
-  command: string;
+  all?: boolean;
   configPath?: string;
   dependentChangeType?: ChangeType;
   /**
    * For sync: use the version from the registry even if it's older than local.
    */
   forceVersions?: boolean;
-  help?: boolean;
   /** Force change files for these packages */
   package?: string | string[];
-  /** Token. This can either come from the CLI option or `NPM_TOKEN` environment variable. */
+  /**
+   * npm token. This can either come from the CLI option or the `BEACHBALL_NPM_TOKEN`
+   * environment variable.
+   */
   token?: string;
+  /**
+   * `BEACHBALL_GIT_TOKEN` environment variable value (should not be passed as a CLI option).
+   * This is injected into the environment of spawned git processes using `GIT_CONFIG_*`.
+   *
+   * (The long environment variable name prevents potential conflicts with other tools.)
+   */
+  gitToken?: string;
   type?: ChangeType | null;
   verbose?: boolean;
-  version?: boolean;
   yes: boolean;
 
+  /** Command being run (not valid as an option), e.g. `change` or `config get` */
+  command: string;
   /**
-   * Extra positional arguments after the command (for subcommands like `config get <name>`).
-   * This is a workaround for `yargs-parser`'s lack of positional argument support.
+   * Extra positional arguments after the command (e.g. `<name>` for `config get <name>`).
    * @internal
    */
   _extraPositionalArgs?: string[];
@@ -81,12 +96,12 @@ export interface CliOptions extends Pick<
 
 export interface RepoOptions {
   /**
-   * Access level for npm publish
-   * @default 'restricted'
+   * Access level for npm publish.
+   * Follows the default behavior from npm, which is `restricted` for scoped packages.
    */
-  access: 'public' | 'restricted';
+  access?: 'public' | 'restricted';
   /**
-   * npm publish auth type for `NPM_TOKEN` or `--token`
+   * npm publish auth type for `BEACHBALL_NPM_TOKEN` or `--token`
    * @default 'authtoken'
    */
   authType: AuthType;
@@ -100,8 +115,7 @@ export interface RepoOptions {
    * - The default branch is the remote's default branch if defined, falling back to
    *   `git config init.defaultBranch` or `master`.
    *
-   * (In the resolved config used internally, the remote name should *usually* be included,
-   * unless neither a remote name nor `package.json` `repository` was specified.)
+   * (In the resolved config used internally, the remote name will **always** be included.)
    */
   branch: string;
   /**
@@ -115,8 +129,8 @@ export interface RepoOptions {
    */
   bumpDeps: boolean;
   canaryName?: string;
-  /** Options for customizing change file prompt. */
-  changeFilePrompt?: ChangeFilePromptOptions;
+  /** Options for customizing change files and the change file prompt. */
+  changeFile?: ChangeFileOptions;
   /**
    * Hint message for when change files are not detected but required
    * @default 'Run "beachball change" to create a change file'
@@ -127,14 +141,32 @@ export interface RepoOptions {
    * @default 'change'
    */
   changeDir: string;
-  /** Options for customizing changelog rendering */
+  /**
+   * Options for customizing changelog rendering and info saved in the changelog.
+   */
   changelog?: ChangelogOptions;
   /**
    * If true, commit change files automatically after `beachball change`.
-   * If false, only stage them.
+   * If false, only stage them. (Only applies to the `change` command.)
    * @default true
    */
   commit?: boolean;
+  /**
+   * Customize the commit message used when committing changes for the `change` and `publish`
+   * commands. This can be used to include metadata such as version numbers in the message.
+   *
+   * For `publish`, this is overridden by the `--message` CLI option.
+   *
+   * @param options Resolved beachball options (command name is under `.command`)
+   * @param packageInfos Metadata about packages (reflecting bumped versions for `publish`). Readonly.
+   * @param bumpInfo Bump info, only provided for the `publish` command. Readonly.
+   * @returns The commit message, or `undefined` to use the default message.
+   */
+  commitMessage?: (
+    options: BeachballOptions,
+    packageInfos: Readonly<PackageInfos>,
+    bumpInfo?: Readonly<BumpInfo>
+  ) => string | undefined;
   /**
    * Maximum concurrency for write operations.
    * As of writing, this only applies for calling `hooks` and publishing to npm.
@@ -152,11 +184,15 @@ export interface RepoOptions {
   npmReadConcurrency: number;
   /**
    * The default dist-tag used for npm publish, if no other `tag` is specified.
+   *
+   * WARNING: Setting this to `''` causes a fallback to npm's implicit default of `'latest'`.
+   * It's **not possible** to publish a package without a dist-tag.
+   *
    * @default 'latest'
    */
   defaultNpmTag: string;
   /** What change types are disallowed */
-  disallowedChangeTypes: ChangeType[] | null;
+  disallowedChangeTypes?: ChangeType[] | null;
   disallowDeletedChangeFiles?: boolean;
   /**
    * Fetch from remote before doing diff comparisons
@@ -164,18 +200,17 @@ export interface RepoOptions {
    */
   fetch: boolean;
   /**
-   * Currently only for `bump`/`publish`:
-   * Consider change files since this git ref (branch name, commit SHA, etc).
+   * Consider change files modified between this git ref and HEAD.
+   * For `change`/`check`, only affects change-file validation; package change detection still uses `branch`.
    */
-  // This probably should not be specific to bump/publish, but the initial implementation didn't
-  // add any related logic to change/check...
   fromRef?: string;
   /**
    * Whether to generate changelog files.
-   * - `true` (default) to generate both CHANGELOG.md and CHANGELOG.json
-   * - `false` to skip changelog generation
-   * - `'md'` to generate only CHANGELOG.md
+   * - `'md'` (default) to generate only CHANGELOG.md
    * - `'json'` to generate only CHANGELOG.json
+   * - `true` to generate both CHANGELOG.md and CHANGELOG.json
+   * - `false` to skip changelog generation
+   * @default 'md'
    */
   generateChangelog: boolean | 'md' | 'json';
   /**
@@ -184,15 +219,33 @@ export interface RepoOptions {
    */
   groups?: VersionGroupOptions[];
   /**
-   * Whether to create git tags for published packages
+   * Whether to create git tags for published packages.
+   * Note that `getGitTag` is still respected, overriding this option on a per-package basis.
    * @default true
    */
   gitTags: boolean;
+  /**
+   * Get package-specific git tag(s). Return `null` to skip tagging this package.
+   * If returning an array, the first tag should be the **most specific** to this package.
+   *
+   * Tags will only be created once if multiple packages return the same tag.
+   * Tags differing from `defaultTag` are force-pushed to update existing remote tags.
+   *
+   * Note that if this is set and returns a value for a package, it overrides `gitTags: false`.
+   *
+   * @param pkg Package being tagged, including the updated version
+   * @param defaultTag The default tag that would be generated for this package (e.g. `pkg_v1.2.3`)
+   */
+  getGitTag?: (pkg: PackageInfo, defaultTag: string) => string | string[] | null;
   /** Custom pre/post publish actions */
   hooks?: HooksOptions;
   /**
-   * Ignore changes in these files (minimatch patterns; negations not supported).
-   * Patterns are relative to the repo root and must use forward slashes.
+   * Ignore changes in files matching these glob patterns.
+   * - Patterns are relative to the repo root and should use forward slashes.
+   * - Patterns without a `/` will match against filenames at any depth.
+   * - Negations are not supported.
+   * - Case-sensitive matching behavior varies by OS, so it's best to ensure the patterns follow
+   *   the actual casing used by files.
    *
    * In repos that don't use a supported monorepo manager (npm/yarn/pnpm workspaces, rush, lerna),
    * this is also applied to `package.json` paths when globbing for packages. The most common case
@@ -203,7 +256,7 @@ export interface RepoOptions {
   ignorePatterns?: string[];
   keepChangeFiles?: boolean;
   /** For the `change` command, change message. For the `publish` command, commit message. */
-  message: string;
+  message?: string;
   /**
    * The directory to run beachball in.
    * This is assumed to be the project root (monorepo manager root or git root).
@@ -226,6 +279,23 @@ export interface RepoOptions {
    */
   publish: boolean;
   /**
+   * Run `npm publish`/`pack` from this directory for each package, instead of the package root.
+   * This is for **advanced scenarios only**; the user is responsible for ensuring that the directory
+   * contains all appropriate contents (likely via a prepublish hook), including `package.json`
+   * reflecting version bumps.
+   * - If a string, it must be a relative path, and is resolved from each package root.
+   * - If a function, it may return either an absolute path, or a relative path from the package root.
+   */
+  publishRoot?:
+    | string
+    // If you need additional info added to the params, please open an issue
+    | ((params: {
+        /** Absolute path to the package root */
+        packageRoot: string;
+        /** Resolved beachball options */
+        options: BeachballOptions;
+      }) => string);
+  /**
    * Instead of publishing to npm, pack packages to tgz files in numbered subfolders under this path,
    * based on dependency tree layers (leaves first). Implies `publish: false`.
    */
@@ -236,20 +306,24 @@ export interface RepoOptions {
    */
   push: boolean;
   /**
-   * Target npm registry for publishing
-   * @default 'https://registry.npmjs.org/'
+   * npm registry for getting package info and publishing.
+   * This respects the registry configured for `npm`.
+   *
+   * **Temporary exception:** Due to unfinished features, this is required if you've set
+   * `BEACHBALL_NPM_TOKEN` or `--token`.
    */
-  registry: string;
+  registry?: string;
   /**
    * Number of retries for a package publish before failing
    * @default 3
    */
   retries: number;
   /**
-   * Only apply commands to package paths matching these minimatch patterns.
-   * Patterns are relative to the monorepo root and must use forward slashes.
-   *
-   * Negations are supported: e.g. `['packages/foo/*', '!packages/foo/bar']`
+   * Only apply commands to package paths matching these glob patterns.
+   * - Negations ARE supported: e.g. `['packages/foo/*', '!packages/foo/bar']`
+   * - Patterns are relative to the repo root and should use forward slashes.
+   * - Case-sensitive matching behavior varies by OS, so it's best to ensure the patterns follow
+   *   the actual casing used by files.
    *
    * Note that if you have multiple sets of packages with different scopes,
    * `groupChanges` is not supported.
@@ -258,8 +332,13 @@ export interface RepoOptions {
   /**
    * npm dist-tag when publishing.
    * If not specified, uses `defaultNpmTag` (which defaults to `'latest'`).
+   *
+   * WARNING: Setting this to `''` causes a fallback to `defaultNpmTag` or `'latest'`.
+   * It's **not possible** to publish a package without a dist-tag.
+   *
+   * This does NOT create a corresponding git tag. Use `getGitTag` for custom git tags.
    */
-  tag: string;
+  tag?: string;
   /** Timeout for npm operations (other than install, which is expected to take longer) */
   timeout?: number;
   /** Timeout for `git push` operations */
@@ -268,28 +347,20 @@ export interface RepoOptions {
   transform?: TransformOptions;
   /** Put multiple changes in a single changefile */
   groupChanges?: boolean;
-  /** For shallow clones only: Depth of git history to consider when doing fetch */
+  /** For shallow clones only: Depth of git history to consider when fetching */
   depth?: number;
-  /**
-   * For publish: If true, publish all newly added packages in addition to modified packages.
-   * This is rarely needed since new packages *with change files* will always be published
-   * regardless of this option.
-   *
-   * @deprecated This option is not recommended because it will negatively impact perf (it requires
-   * checking the registry for ALL unmodified packages). It also has limited use unless you pushed
-   * new packages directly to the main branch, or your PR build doesn't run `beachball check`.
-   * Normally, `beachball check` will require change files to be created for the new packages.
-   */
-  new: boolean;
 }
 
 export interface PackageOptions extends Partial<
-  Pick<RepoOptions, 'gitTags' | 'disallowedChangeTypes' | 'defaultNpmTag'>
+  Pick<RepoOptions, 'gitTags' | 'disallowedChangeTypes' | 'defaultNpmTag' | 'tag'>
 > {
-  tag?: string | null;
   /**
-   * Disable publishing a particular package.
-   * (Does NOT work to enable publishing a package that wouldn't otherwise be published.)
+   * In most cases, you should use `private: true` to disable publishing a package. This option is
+   * **ONLY** for cases where a package shouldn't be published, but you still want it to require
+   * change files and go through the bumping process (changelogs, version bumps, git tags).
+   * An example in the beachball repo is management of the GitHub actions it provides.
+   *
+   * Does NOT work to enable publishing a package that wouldn't otherwise be published.
    */
   shouldPublish?: false;
 }
@@ -304,18 +375,20 @@ export interface VersionGroupOptions {
   name: string;
 
   /**
-   * minimatch pattern(s) for package paths to include in this group.
-   * Patterns are relative to the repo root and must use forward slashes.
+   * Glob pattern(s) for package paths to include in this group.
+   * Patterns are relative to the repo root and should use forward slashes.
+   * Negations are handled with `exclude`.
+   *
    * If `true`, include all packages except those matching `exclude`.
    */
   include: string | string[] | true;
 
   /**
-   * minimatch pattern(s) for package paths to exclude from this group.
-   * Patterns are relative to the repo root and must use forward slashes.
+   * Glob pattern(s) for package paths to exclude from this group.
+   * Patterns are relative to the repo root and should use forward slashes.
    *
-   * Currently this must use **negated patterns only**: e.g. if you want to exclude `packages/foo`,
-   * you must specify `exclude` as `!packages/foo`. (This will be fixed in a future major version.)
+   * NOTE: As of v3, you must use non-negated patterns here (the previous bug requiring
+   * negated patterns has been fixed).
    */
   exclude?: string | string[];
 
@@ -328,68 +401,94 @@ export interface VersionGroupOptions {
 
 export interface HooksOptions {
   /**
-   * Runs for each package after version bumps have been processed and committed to git, but before the actual
-   * publish command.
+   * Runs for each package after version bumps have been processed, but before npm publish
+   * (only for packages that will be published).
    *
-   * This allows for file modifications which will be reflected in the published package but not be reflected in the
-   * repository.
+   * This allows for file modifications which will be reflected in the published package but not be
+   * reflected in the repository. For changes which should also be committed, use `postbump`.
    *
-   * @param packagePath The path to the package directory
+   * @param packageRoot The path to the package root directory
    * @param name The name of the package as defined in package.json
-   * @param version The post-bump version of the package to be published
-   * @param packageInfos Metadata about other packages processed by Beachball after bumping. Readonly.
+   * @param bumpedVersion The **post-bump** version of the package to be published
+   * @param packageInfos **Read-only** info about all packages in the repo after bumping
    */
   prepublish?: (
-    packagePath: string,
+    packageRoot: string,
     name: string,
-    version: string,
+    bumpedVersion: string,
     packageInfos: Readonly<PackageInfos>
   ) => void | Promise<void>;
 
   /**
-   * Runs for each package after the publish command.
-   * Any file changes made in this step will **not** be committed automatically.
+   * Runs for each package after the npm publish command (only for packages that were published).
+   * Any file changes made in this step will **not** be committed or published.
    *
-   * @param packagePath The path to the package directory
+   * @param packageRoot The path to the package root directory
    * @param name The name of the package as defined in package.json
-   * @param version The post-bump version of the package to be published
-   * @param packageInfos Metadata about other packages processed by Beachball after bumping. Readonly.
+   * @param bumpedVersion The post-bump version of the package to be published
+   * @param packageInfos **Read-only** info about all packages in the repo after bumping
    */
   postpublish?: (
-    packagePath: string,
+    packageRoot: string,
     name: string,
-    version: string,
+    bumpedVersion: string,
     packageInfos: Readonly<PackageInfos>
   ) => void | Promise<void>;
 
   /**
-   * Runs for each package, before writing changelog and package.json updates
-   * to the filesystem. May be called multiple times during publish.
+   * Runs for each bumped package, **before** writing changelog and package.json updates to the
+   * filesystem (but after bumping in memory). Skipped if `bump: false`.
    *
-   * @param packagePath The path to the package directory
+   * In the `bump` flow, this is called once for each bumped package.
+   * In the `publish` flow, it's called twice:
+   * 1. when generating version bumps and changelogs to commit/push
+   * 2. before publishing to npm
+   *
+   * File changes will be committed (`bump`) or published (`publish`), but will NOT modify
+   * the in-memory version bumps which have already happened.
+   *
+   * @param packageRoot The path to the package root directory
    * @param name The name of the package as defined in package.json
-   * @param version The pre-bump version of the package to be published
+   * @param bumpedVersion The **bumped version** of the package to be published. If you want the
+   * original version prior to bumping, read it from `package.json`.
+   * (The hook name `prebump` refers to the hook being called before updates are *written*.)
    */
-  prebump?: (packagePath: string, name: string, version: string) => void | Promise<void>;
+  prebump?: (
+    packageRoot: string,
+    name: string,
+    // Using the bumped version seems to have been the intent in the original PR: https://github.com/microsoft/beachball/pull/608
+    bumpedVersion: string
+    // This hook does NOT receive PackageInfos, since that's easily misunderstood as being able to
+    // modify it, which won't fully work as expected. Any such scenarios would be better addressed
+    // by opening an issue to figure out a proper solution (likely a new config option).
+  ) => void | Promise<void>;
 
   /**
-   * Runs for each package, after writing changelog and package.json updates
-   * to the filesystem. May be called multiple times during publish.
+   * Runs for each bumped package, **after** writing changelog and package.json updates to the
+   * filesystem, but before pushing or publishing. Skipped if `bump: false`.
    *
-   * @param packagePath The path to the package directory
+   * In the `bump` flow, this is called once for each bumped package.
+   * In the `publish` flow, it's called twice:
+   * 1. when generating version bumps and changelogs to commit/push
+   * 2. before publishing to npm
+   *
+   * File changes will be committed (`bump`) or published (`publish`).
+   *
+   * @param packageRoot The path to the package root directory
    * @param name The name of the package as defined in package.json
-   * @param version The post-bump version of the package to be published
-   * @param packageInfos Metadata about other packages processed by Beachball after bumping. Readonly.
+   * @param bumpedVersion The **post-bump** version of the package to be published
+   * @param packageInfos **Read-only** info about all packages in the repo after bumping
    */
   postbump?: (
-    packagePath: string,
+    packageRoot: string,
     name: string,
-    version: string,
+    bumpedVersion: string,
     packageInfos: Readonly<PackageInfos>
   ) => void | Promise<void>;
 
   /**
-   * Runs once after all bumps to all packages before committing changes
+   * Runs once after all bumps to all packages before committing changes.
+   * Files modified in this step will be automatically committed (but not published).
    * @param cwd The monorepo root path
    */
   precommit?: (cwd: string) => void | Promise<void>;
@@ -397,16 +496,18 @@ export interface HooksOptions {
 
 export interface TransformOptions {
   /**
-   * Runs for each of the filtered change files.
+   * Runs for each change file after reading them from disk.
    *
-   * This allows for adding or editing information to the change files
-   * without having to modify anything on the disk.
+   * This allows for adding or editing information in the change files without modifying them on disk.
    */
   changeFiles?: (
     changeInfo: ChangeInfo | ChangeInfoMultiple,
     changeFilePath: string,
     context: {
-      /** The beachball command that is being run when this transform is invoked. Can be used to selectively run the transform on a specific beachball command like "beachball change" */
+      /**
+       * The beachball command that is being run when this transform is invoked, e.g. `"change"`.
+       * Can be used to selectively run the transform on a specific beachball command.
+       */
       command: string;
     }
   ) => ChangeInfo;

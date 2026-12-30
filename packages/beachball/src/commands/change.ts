@@ -4,20 +4,13 @@ import { writeChangeFiles } from '../changefile/writeChangeFiles';
 import { getRecentCommitMessages, getUserEmail } from 'workspace-tools';
 import { getChangedPackages } from '../changefile/getChangedPackages';
 import type { ChangeCommandContext } from '../types/CommandContext';
-import { createBasicCommandContext } from '../monorepo/createCommandContext';
 
 /**
  * Generate change files.
  * @param context Command context from `validate()`. `changedPackages` may be undefined for tests.
  */
-export async function change(options: BeachballOptions, context: ChangeCommandContext): Promise<void>;
-/** @deprecated Use other signature */
-export async function change(options: BeachballOptions): Promise<void>;
-export async function change(options: BeachballOptions, context?: ChangeCommandContext): Promise<void> {
+export async function change(options: BeachballOptions, context: ChangeCommandContext): Promise<void> {
   const { branch, path: cwd } = options;
-
-  // eslint-disable-next-line @ms-cloudpack/no-deprecated -- compat code
-  context ??= { ...createBasicCommandContext(options), changedPackages: undefined };
 
   const {
     originalPackageInfos: packageInfos,
@@ -31,7 +24,7 @@ export async function change(options: BeachballOptions, context?: ChangeCommandC
   }
 
   const recentMessages = getRecentCommitMessages({ branch, cwd });
-  const email = getUserEmail({ cwd });
+  const email = options.changeFile?.includeEmail !== false ? getUserEmail({ cwd }) || undefined : undefined;
 
   const changes = await promptForChange({
     changedPackages,
@@ -43,6 +36,7 @@ export async function change(options: BeachballOptions, context?: ChangeCommandC
   });
 
   if (changes) {
-    writeChangeFiles(changes, options);
+    const resolvedCommitMessage = options.commitMessage?.(options, packageInfos) || undefined;
+    writeChangeFiles(changes, options, resolvedCommitMessage);
   }
 }

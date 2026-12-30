@@ -1,0 +1,45 @@
+{
+  "name": "@microsoft/esrp-npm-release",
+  "version": "0.1.8",
+  "license": "MIT",
+  "description": "ESRP npm release helper",
+  "bin": "bin/esrp-npm-release.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/microsoft/beachball",
+    "directory": "packages/esrp-npm-release"
+  },
+  "exports": {
+    ".": null
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "files": [
+    "bicep",
+    "bin",
+    "dist"
+  ],
+  "scripts": {
+    "build": "yarn run -T tsc --pretty",
+    "bundle": "node ../../scripts/bundleNode.ts",
+    "depcheck": "yarn run -T depcheck .",
+    "lint": "yarn run -T eslint --color --max-warnings=0 src",
+    "start": "node src/index.ts",
+    "test": "cross-env NODE_OPTIONS='--experimental-vm-modules' yarn run -T jest"
+  },
+  "devDependencies": {
+    "@azure/core-auth": "^1.11.0",
+    "@azure/msal-node": "^7.1.1",
+    "@azure/storage-blob": "^12.34.0",
+    "@microsoft/beachball-scripts": "workspace:^",
+    "@microsoft/beachball-test-utilities": "workspace:^",
+    "@types/jws": "^3.2.11",
+    "@types/yazl": "^3.3.1",
+    "cross-env": "catalog:dev",
+    "jws": "patch:jws@npm%3A4.0.1#~/.yarn/patches/jws-npm-4.0.1-0d8c257cbe.patch",
+    "nano-spawn": "catalog:prod",
+    "yazl": "^3.3.1"
+  }
+}

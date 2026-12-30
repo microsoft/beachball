@@ -1,6 +1,8 @@
-# [beachball](https://microsoft.github.io/beachball/)
+# beachball
 
-the sunniest version bumping tool
+_the sunniest version bumping tool_
+
+Beachball is a command-line tool for managing npm package releases in both single-package repos and monorepos. Contributors record intended version bumps and release notes in change files; Beachball uses them to update package versions and internal dependency ranges, generate changelogs, and publish packages in dependency order.
 
 ## Prerequisites
 
@@ -12,35 +14,37 @@ A git repo with a remote
 beachball [command] [options]
 ```
 
+See the [getting started docs](https://microsoft.github.io/beachball/overview) for more details.
+
 ## Commands
 
-### [change](https://microsoft.github.io/beachball/cli/change.html) (default)
+### [change](https://microsoft.github.io/beachball/reference/cli/change) (default)
 
 a tool to help create change files in the change/ folder
 
-### [check](https://microsoft.github.io/beachball/cli/check.html)
+### [check](https://microsoft.github.io/beachball/reference/cli/check)
 
 checks whether a change file is needed for this branch
 
-### [bump](https://microsoft.github.io/beachball/cli/bump.html)
+### [bump](https://microsoft.github.io/beachball/reference/cli/bump)
 
 bumps versions as well as generating changelogs
 
-### [publish](https://microsoft.github.io/beachball/cli/publish.html)
+### [publish](https://microsoft.github.io/beachball/reference/cli/publish)
 
 bumps, publishes to npm registry, and pushes changelogs back into the target branch
 
-### [sync](https://microsoft.github.io/beachball/cli/sync.html)
+### [sync](https://microsoft.github.io/beachball/reference/cli/sync)
 
 synchronizes published versions of packages from a registry, makes local package.json changes to match what is published
 
-### [config](https://microsoft.github.io/beachball/cli/config.html)
+### [config](https://microsoft.github.io/beachball/reference/cli/config)
 
 inspect the effective beachball configuration for the repo or a specific package
 
 ## Options
 
-Some of the most common options are summarized below. **For all options, see the pages for [CLI options](https://microsoft.github.io/beachball/cli/options.html) and [config file options](https://microsoft.github.io/beachball/overview/configuration.html).**
+Some of the most common options are summarized below. **For all options, see the [CLI docs](https://microsoft.github.io/beachball/reference/cli/) and [config file docs](https://microsoft.github.io/beachball/reference/configuration).**
 
 ### `--config`, `-c`
 
@@ -48,7 +52,7 @@ Explicit configuration file to use instead of the configuration automatically de
 
 ### `--registry`, `-r` (config: `registry`)
 
-registry, defaults to https://registry.npmjs.org
+registry, defaults to the registry configured for npm
 
 ### `--tag`, `-t` (config: `tag`)
 
@@ -66,7 +70,7 @@ target branch from remote (default: as configured in `git config init.defaultBra
 
 ### `--type`
 
-for the `change` command: [change type](https://microsoft.github.io/beachball/concepts/change-types.html) for all changed packages
+for the `change` command: [change type](https://microsoft.github.io/beachball/concepts/change-types) for all changed packages
 
 ### `--package`
 
@@ -112,14 +116,14 @@ In large monorepos, the process of fetching versions for sync or before publishi
 
 ### Optimizing for large monorepos
 
-If you have a large to very large monorepo, there are several configuration options and strategies that can help improve Beachball's performance. For details, see the [large repos guide](https://microsoft.github.io/beachball/concepts/large-repos.html).
+If you have a large to very large monorepo, there are several configuration options and strategies that can help improve Beachball's performance. For details, see the [large repos guide](https://microsoft.github.io/beachball/guides/large-repos).
 
 ### API surface
 
-Beachball **does not** have a public API beyond the provided [options](https://microsoft.github.io/beachball/overview/configuration.html). Usage of private APIs is not supported and may break at any time.
+Beachball **does not** have a public API beyond the provided [options](https://microsoft.github.io/beachball/reference/configuration). Usage of private APIs is not supported and may break at any time.
 
 If you need to customize something beyond what's currently supported in the options, please open a feature request or talk with the maintainers.
 
 ### AI integration
 
-Normally, Beachball uses an interactive CLI prompt for generating change files. Since this doesn't work for AI agents, we provide a **change file skill** that guides AI agents through creating properly formatted change files. See the [AI integration](https://microsoft.github.io/beachball/concepts/ai-integration) docs for setup instructions.
+Normally, Beachball uses an interactive CLI prompt for generating change files. Since this doesn't work for AI agents, we provide a **change file skill** that guides AI agents through creating properly formatted change files. See the [AI integration](https://microsoft.github.io/beachball/guides/ai-integration) docs for setup instructions.

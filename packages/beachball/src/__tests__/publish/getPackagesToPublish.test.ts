@@ -1,7 +1,7 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import { makePackageInfos, type PartialPackageInfos } from '../../__fixtures__/packageInfos';
 import { getPackagesToPublish } from '../../publish/getPackagesToPublish';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
 
 type PartialBumpInfo = Parameters<typeof getPackagesToPublish>[0];
 
@@ -84,31 +84,6 @@ describe('getPackagesToPublish', () => {
     `);
   });
 
-  it('includes new packages even with no change type', () => {
-    const result = getPackagesToPublishWrapper({
-      packageInfos: { 'pkg-a': {}, 'pkg-b': {}, 'pkg-c': {} },
-      modifiedPackages: new Set(['pkg-a']),
-      newPackages: ['pkg-b'],
-      calculatedChangeTypes: { 'pkg-a': 'patch' },
-    });
-    expect(result.sort()).toEqual(['pkg-a', 'pkg-b']);
-    expect(logs.mocks.log).not.toHaveBeenCalled();
-  });
-
-  it('excludes out of scope new packages', () => {
-    const result = getPackagesToPublishWrapper({
-      packageInfos: { 'pkg-a': {}, 'pkg-b': {} },
-      modifiedPackages: new Set(),
-      newPackages: ['pkg-b'],
-      scopedPackages: new Set(['pkg-a']),
-    });
-    expect(result).toEqual([]);
-    expect(logs.getMockLines('log')).toMatchInlineSnapshot(`
-      "Skipping publishing the following packages:
-        • pkg-b is out-of-scope"
-    `);
-  });
-
   // This happens for reasons outlined in https://github.com/microsoft/beachball/issues/1123
   it('excludes packages without calculated change type', () => {
     const result = getPackagesToPublishWrapper({
@@ -121,5 +96,33 @@ describe('getPackagesToPublish', () => {
       "Skipping publishing the following packages:
         • pkg-b is not bumped (no calculated change type)"
     `);
+  });
+
+  it('excludes packages with beachball.shouldPublish=false by default', () => {
+    const result = getPackagesToPublishWrapper({
+      packageInfos: {
+        'pkg-a': { beachball: { shouldPublish: false } },
+        'pkg-b': {},
+      },
+    });
+    expect(result).toEqual(['pkg-b']);
+    expect(logs.getMockLines('log')).toMatchInlineSnapshot(`
+      "Skipping publishing the following packages:
+        • pkg-a has beachball.shouldPublish=false"
+    `);
+  });
+
+  it('includes packages with beachball.shouldPublish=false when ignoreShouldPublish=true', () => {
+    const result = getPackagesToPublishWrapper(
+      {
+        packageInfos: {
+          'pkg-a': { beachball: { shouldPublish: false } },
+          'pkg-b': {},
+        },
+      },
+      { ignoreShouldPublish: true }
+    );
+    expect(result).toEqual(['pkg-a', 'pkg-b']);
+    expect(logs.mocks.log).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,8 @@
 import { expect } from '@jest/globals';
-import path from 'path';
-import * as fs from 'fs';
-import { git, type GitProcessOutput } from 'workspace-tools';
-import { removeTempDir, tmpdir } from './tmpdir';
+import { removeTempDir, tmpdir, updateJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import path from 'node:path';
+import { getCurrentHash, git, type GitOptions, type GitProcessOutput } from 'workspace-tools';
 import {
   defaultBranchName,
   defaultRemoteBranchName,
@@ -10,8 +10,6 @@ import {
   optsWithLang,
   setDefaultBranchName,
 } from './gitDefaults';
-import { readJson } from '../object/readJson';
-import { writeJson } from '../object/writeJson';
 
 /**
  * Clone options. See the docs for details on behavior and interaction of these options.
@@ -36,6 +34,11 @@ export type RepositoryCloneOptions = {
   singleBranch?: boolean;
 };
 
+type RepositoryRemoteRefs = {
+  branches?: Record<string, string>;
+  tags?: Record<string, string>;
+};
+
 /**
  * Represents a git repository.
  *
@@ -53,7 +56,7 @@ export class Repository {
    * Clone the given remote repo into a temp directory and configure settings that are needed
    * by certain tests (user name+email and default branch).
    */
-  constructor(clonePath: string, tempDescription = 'repository', options: RepositoryCloneOptions = {}) {
+  public constructor(clonePath: string, tempDescription = 'repository', options: RepositoryCloneOptions = {}) {
     const { depth, branch, singleBranch } = options;
 
     this.root = tmpdir({ prefix: `beachball-${tempDescription}-cloned-` });
@@ -88,7 +91,7 @@ export class Repository {
   }
 
   /** Root temp directory for the repo (throws if already cleaned up) */
-  get rootPath(): string {
+  public get rootPath(): string {
     if (!this.root) {
       throw new Error('Repo has been cleaned up');
     }
@@ -104,7 +107,7 @@ export class Repository {
    * cause flaky tests. (e.g. Mac temp files are under `/private/var` which is symlinked as `/var`,
    * and Windows can use either standard paths or short DOS paths.)
    */
-  pathTo(...segments: string[]): string {
+  public pathTo(...segments: string[]): string {
     const filename = path.join(...segments);
     if (path.isAbsolute(filename)) {
       throw new Error('Path must be relative: ' + filename);
@@ -118,21 +121,23 @@ export class Repository {
   }
 
   /** Git helper that throws on error */
-  git(args: string[], options?: Partial<Parameters<typeof git>[1]>): GitProcessOutput {
-    const gitResult = git(args, { cwd: this.rootPath, ...options });
-    if (!gitResult.success) {
-      throw new Error(`git command failed: git ${args.join(' ')}
-${gitResult.stdout.toString()}
-${gitResult.stderr.toString()}`);
-    }
-    return gitResult;
+  public git(args: string[], options?: Partial<GitOptions>): GitProcessOutput {
+    return git(args, { cwd: this.rootPath, throwOnError: true, ...options });
+  }
+
+  /** Git helper that returns trimmed output lines and throws on error */
+  public gitOutput(args: string[], options?: Partial<GitOptions>): string[] {
+    return this.git(args, options)
+      .stdout.split('\n')
+      .map(line => line.trimEnd())
+      .filter(Boolean);
   }
 
   /**
    * Create (or update) a file, creating the intermediate directories if necessary.
    * Automatically uses root path; do not pass absolute paths here.
    */
-  writeFile(relativePath: string, content: string | object = '', options?: { dirMustExist?: boolean }): void {
+  public writeFile(relativePath: string, content: string | object = '', options?: { dirMustExist?: boolean }): void {
     const filePath = this.pathTo(relativePath);
     if (options?.dirMustExist && !fs.existsSync(path.dirname(filePath))) {
       throw new Error(`Parent directory of file does not exist: ${relativePath}`);
@@ -145,7 +150,7 @@ ${gitResult.stderr.toString()}`);
    * Create (or update) and stage a file, creating the intermediate directories if necessary.
    * Automatically uses root path; do not pass absolute paths here.
    */
-  stageChange(relativePath: string, content?: string | object): void {
+  public stageChange(relativePath: string, content?: string | object): void {
     this.writeFile(relativePath, content);
     this.git(['add', relativePath]);
   }
@@ -154,13 +159,13 @@ ${gitResult.stderr.toString()}`);
    * Commit a change, creating the intermediate directories if necessary.
    * Automatically uses root path; do not pass absolute paths here.
    */
-  commitChange(relativePath: string, content?: string | object): void {
+  public commitChange(relativePath: string, content?: string | object): void {
     this.stageChange(relativePath, content);
     this.git(['commit', '-m', `"${relativePath}"`]);
   }
 
   /** Commit all changes to tracked and untracked files. */
-  commitAll(message = 'Committing everything'): void {
+  public commitAll(message = 'Committing everything'): void {
     this.git(['add', '-A']);
     this.git(['commit', '-m', message]);
   }
@@ -168,22 +173,13 @@ ${gitResult.stderr.toString()}`);
   /**
    * Update the content of a JSON file that already exists in the repo.
    * The updates will be shallowly merged with the original. Throws if the file doesn't exist.
+   * Only commits if `options.commit` is true (does not stage).
    *
    * This is useful if you'd like to mostly use a built-in fixture but change one package,
    * such as making it private.
    */
-  updateJsonFile(filename: string, updates: object, options?: { commit?: boolean }): void {
-    if (!filename.endsWith('.json')) {
-      throw new Error('This method only works with json files');
-    }
-
-    const fullPath = this.pathTo(filename);
-    if (!fs.existsSync(fullPath)) {
-      throw new Error(`JSON file does not exist: ${filename}`);
-    }
-    const oldContent = readJson<object>(fullPath);
-    writeJson(fullPath, { ...oldContent, ...updates });
-
+  public updateJsonFile(filename: string, updates: object, options?: { commit?: boolean }): void {
+    updateJson(this.pathTo(filename), updates);
     if (options?.commit) {
       this.git(['add', filename]);
       this.git(['commit', '-m', `"${filename}"`]);
@@ -191,47 +187,93 @@ ${gitResult.stderr.toString()}`);
   }
 
   /** Get the current HEAD sha1 */
-  getCurrentHash(): string {
-    const result = this.git(['rev-parse', 'HEAD']);
-    return result.stdout.trim();
+  public getCurrentHash(): string {
+    return getCurrentHash({ cwd: this.rootPath, throwOnError: true }) || '';
+  }
+
+  /** Get the current branch name, or empty if not on a branch */
+  public getCurrentBranch(): string {
+    return this.git(['branch', '--show-current']).stdout.trim();
+  }
+
+  /** Get all local branches, sorted */
+  public getBranches(): string[] {
+    return this.gitOutput(['branch', '--format=%(refname:short)']).sort();
+  }
+
+  /**
+   * Get branches and tags from the default remote.
+   * @returns Branch and tag names mapped to target hashes, omitting empty groups.
+   */
+  public getRemoteRefs(): RepositoryRemoteRefs {
+    const branchPrefix = 'refs/heads/';
+    const tagPrefix = 'refs/tags/';
+    const refs: Record<string, string> = {};
+    for (const line of this.gitOutput(['ls-remote', defaultRemoteName, `${branchPrefix}*`, `${tagPrefix}*`])) {
+      const parts = line.split('\t');
+      const [hash, refName] = parts;
+      if (parts.length !== 2 || !hash || !refName) {
+        throw new Error(`Unexpected git ls-remote output: ${line}`);
+      }
+      refs[refName] = hash;
+    }
+    // Replace annotated tag object hashes with peeled target hashes, removing the ^{} entries.
+    for (const [refName, hash] of Object.entries(refs)) {
+      if (refName.endsWith('^{}')) {
+        refs[refName.slice(0, -3)] = hash;
+        delete refs[refName];
+      }
+    }
+    const remoteRefs: RepositoryRemoteRefs = {};
+    for (const [refName, hash] of Object.entries(refs)) {
+      if (refName.startsWith(branchPrefix)) {
+        (remoteRefs.branches ??= {})[refName.slice(branchPrefix.length)] = hash;
+      } else if (refName.startsWith(tagPrefix)) {
+        (remoteRefs.tags ??= {})[refName.slice(tagPrefix.length)] = hash;
+      }
+    }
+    return remoteRefs;
+  }
+
+  /** Get all local tags, sorted */
+  public getTags(): string[] {
+    return this.gitOutput(['tag', '--list']).sort();
   }
 
   /** Get sorted list of tags pointing to the current HEAD commit */
-  getCurrentTags(): string[] {
-    const tagsResult = this.git(['tag', '--points-at', 'HEAD']);
-    const trimmedResult = tagsResult.stdout.trim();
-    return trimmedResult ? trimmedResult.split('\n').sort() : [];
+  public getCurrentTags(): string[] {
+    return this.gitOutput(['tag', '--points-at', 'HEAD']).sort();
   }
 
-  /** Get status with `--porcelain` */
-  status(): string {
-    return this.git(['status', '--porcelain']).stdout.trim();
+  /** Get status lines with `--porcelain`, sorted */
+  public status(): string[] {
+    return this.gitOutput(['status', '--porcelain']).sort();
   }
 
   /** Check out a branch. Args can be the name and/or any options. */
-  checkout(...args: string[]): void {
+  public checkout(...args: string[]): void {
     this.git(['checkout', ...args]);
   }
 
   /** Check out a branch based on the default branch, with a name matching the current test name */
-  checkoutTestBranch(): void {
+  public checkoutTestBranch(): void {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const branchName = expect.getState().currentTestName!.replace(/\W+/g, '-');
     this.checkout('-b', branchName, defaultBranchName);
   }
 
   /** Pull from the default remote and branch.  */
-  pull(): void {
+  public pull(): void {
     this.git(['pull', defaultRemoteName, `HEAD:${defaultBranchName}`]);
   }
 
   /** Push to the default remote. */
-  push(branchName: string = defaultBranchName): void {
+  public push(branchName: string = defaultBranchName): void {
     this.git(['push', defaultRemoteName, `HEAD:${branchName}`]);
   }
 
   /** `git reset --hard <ref>` and `git clean -dfx` */
-  resetAndClean(ref: string = defaultRemoteBranchName): void {
+  public resetAndClean(ref: string = defaultRemoteBranchName): void {
     this.git(['reset', '--hard', ref]);
     this.git(['clean', '-dfx']);
   }
@@ -242,7 +284,7 @@ ${gitResult.stderr.toString()}`);
    * Doing this in CI is unnecessary because all the fixtures use unique temp directories (no collisions)
    * and the agents are wiped after each job, so manually deleting the files just slows things down.
    */
-  cleanUp(): void {
+  public cleanUp(): void {
     removeTempDir(this.root);
     this.root = undefined;
   }

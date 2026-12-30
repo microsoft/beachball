@@ -1,38 +1,29 @@
-import type { BeachballOptions } from '../types/BeachballOptions';
-import * as fs from 'fs';
-import * as path from 'path';
-import type { PackageJson } from '../types/PackageInfo';
-import { readJson } from '../object/readJson';
+import fs from 'node:fs';
+import { getPackageInfo } from 'workspace-tools';
 import { getNpmPackageInfo } from '../packageManager/getNpmPackageInfo';
 import { BeachballError } from '../types/BeachballError';
+import type { BeachballOptions } from '../types/BeachballOptions';
 
 function throwInitError(message: string): never {
   console.error(message);
   console.log(
-    'You can still set up beachball manually by following the instructions here: https://microsoft.github.io/beachball/overview/getting-started.html'
+    'You can still set up beachball manually by following the instructions here: https://microsoft.github.io/beachball/guides/installation'
   );
   throw new BeachballError(message, { alreadyLogged: true });
 }
 
 export async function init(options: Pick<BeachballOptions, 'path' | 'registry'>): Promise<void> {
-  const packageJsonFilePath = path.join(options.path, 'package.json');
-
-  if (!fs.existsSync(packageJsonFilePath)) {
-    throwInitError(`Cannot find package.json at ${packageJsonFilePath}`);
+  const packageInfo = getPackageInfo(options.path);
+  if (!packageInfo) {
+    throwInitError(`Cannot find package.json under ${options.path}`);
   }
+  const { packageJsonPath, ...packageJson } = packageInfo;
 
-  const beachballInfo = await getNpmPackageInfo('beachball', options);
+  const beachballInfo = await getNpmPackageInfo('beachball', 'latest', options);
   if (!beachballInfo) {
     throwInitError('Failed to retrieve beachball version from npm');
   }
-  const beachballVersion = beachballInfo['dist-tags'].latest;
-
-  let packageJson = {} as PackageJson;
-  try {
-    packageJson = readJson<PackageJson>(packageJsonFilePath);
-  } catch {
-    throwInitError(`Failed to read package.json at ${packageJsonFilePath}`);
-  }
+  const beachballVersion = beachballInfo.version;
 
   packageJson.devDependencies ??= {};
   packageJson.devDependencies.beachball = beachballVersion;
@@ -41,7 +32,7 @@ export async function init(options: Pick<BeachballOptions, 'path' | 'registry'>)
   packageJson.scripts.change = 'beachball change';
   packageJson.scripts.release = 'beachball publish';
 
-  fs.writeFileSync(packageJsonFilePath, JSON.stringify(packageJson, null, 2));
+  fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2));
 
   if (!packageJson.repository) {
     console.warn(

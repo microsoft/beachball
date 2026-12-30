@@ -1,18 +1,23 @@
 {
   "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
   "editor.trimAutoWhitespace": true,
   "editor.insertSpaces": true,
   "editor.tabSize": 2,
   "eslint.enable": true,
   "files.trimTrailingWhitespace": true,
   "js/ts.preferences.quoteStyle": "single",
-  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "js/ts.tsdk.path": "node_modules/typescript",
+  "js/ts.experimental.useTsgo": true,
   "jest.runMode": "on-demand",
-  "eslint.workingDirectories": [{ "mode": "auto" }],
   "search.exclude": {
+    "**/docs/v2": true,
     "**/node_modules": true,
+    "**/coverage": true,
     "**/lib": true,
     "**/dist": true,
+    "**/.cache": true, // vuepress
+    "**/.temp": true, // vuepress
     "**/*.svg": true,
     "**/.yarn": true
   },

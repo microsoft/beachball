@@ -1,0 +1,11 @@
+{
+  "name": "@microsoft/beachball-skills",
+  "version": "1.1.1",
+  "description": "fake package (see readme)",
+  "scripts": {
+    "lint": "cd .. && gh skill publish --dry-run"
+  },
+  "beachball": {
+    "shouldPublish": false
+  }
+}

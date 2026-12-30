@@ -1,8 +1,8 @@
-import path from 'path';
+import path from 'node:path';
 import type { PackageInfo as WSPackageInfo } from 'workspace-tools';
-import type { PackageInfo, PackageInfos } from '../types/PackageInfo';
 import { getPackageInfosWithOptions } from '../options/getPackageInfosWithOptions';
 import type { CliOptions } from '../types/BeachballOptions';
+import type { PackageInfo, PackageInfos } from '../types/PackageInfo';
 
 export type PartialPackageInfo = Omit<Partial<PackageInfo>, 'combinedOptions' | 'packageOptions'> & {
   beachball?: PackageInfo['packageOptions'];
@@ -29,14 +29,12 @@ export type PartialPackageInfos = {
 export function makePackageInfos(packageInfos: PartialPackageInfos, cliOptions?: Partial<CliOptions>): PackageInfos {
   const cwd = cliOptions?.path || '';
   return getPackageInfosWithOptions(
-    Object.entries(packageInfos).map(
-      ([name, info]): WSPackageInfo => ({
-        name,
-        version: '1.0.0',
-        packageJsonPath: path.join(cwd, 'packages', path.basename(name), 'package.json'),
-        ...info,
-      })
-    ),
+    Object.entries(packageInfos).map(([name, info]): WSPackageInfo => ({
+      name,
+      version: '1.0.0',
+      packageJsonPath: path.join(cwd, 'packages', path.basename(name), 'package.json'),
+      ...info,
+    })),
     { path: cwd, ...cliOptions }
   );
 }

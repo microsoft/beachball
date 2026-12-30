@@ -3,25 +3,40 @@
 // dependency on actual npm CLI calls and a fake registry (which are very slow).
 
 import { afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
-import fs from 'fs';
-// import fetch from 'npm-registry-fetch';
-import { type NpmResult, npm } from '../packageManager/npm';
+import * as testUtilsModule from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import { npm } from '../packageManager/npm';
+import type { SpawnResult } from '../spawn';
 import type { PackageJson } from '../types/PackageInfo';
 import {
-  initNpmMock,
   _makeRegistryData,
   _mockNpmPack,
   _mockNpmPublish,
   _mockNpmShow,
-  type MockNpmResult,
+  initNpmMock,
   type MockNpmCommand,
 } from './mockNpm';
-import * as readJsonModule from '../object/readJson';
+import { mockSpawnSuccess, MockSubprocessError } from './mockSpawnResult';
 
-jest.mock('fs');
-// jest.mock('npm-registry-fetch');
-jest.mock('../object/readJson');
+jest.mock('node:fs');
 jest.mock('../packageManager/npm');
+
+let packageJson: PackageJson | undefined;
+jest.mock('@microsoft/beachball-test-utilities', () => ({
+  ...jest.requireActual<typeof testUtilsModule>('@microsoft/beachball-test-utilities'),
+  readJson: jest.fn(),
+}));
+
+beforeAll(() => {
+  (testUtilsModule.readJson as jest.MockedFunction<typeof testUtilsModule.readJson>).mockImplementation((() => {
+    if (!packageJson) throw new Error('packageJson not set');
+    return packageJson;
+  }) as typeof testUtilsModule.readJson);
+});
+
+afterEach(() => {
+  packageJson = undefined;
+});
 
 describe('_makeRegistryData', () => {
   it('returns empty data', () => {
@@ -42,7 +57,6 @@ describe('_makeRegistryData', () => {
     expect(data).toEqual({
       foo: {
         name: 'foo',
-        modified: expect.any(String),
         'dist-tags': { latest: '1.0.1', beta: '2.0.0-beta' },
         versions: {
           '1.0.0': { name: 'foo', version: '1.0.0' },
@@ -52,7 +66,6 @@ describe('_makeRegistryData', () => {
       },
       bar: {
         name: 'bar',
-        modified: expect.any(String),
         'dist-tags': { latest: '1.0.0' },
         versions: {
           '1.0.0': { name: 'bar', version: '1.0.0' },
@@ -95,16 +108,6 @@ describe('_makeRegistryData', () => {
 });
 
 describe('_mockNpmShow', () => {
-  function getErrorResult(errorMessage: string) {
-    return {
-      stdout: '',
-      stderr: errorMessage,
-      all: errorMessage,
-      success: false,
-      failed: true,
-    } as NpmResult;
-  }
-
   function getShowResult(params: { name: string; version: string }) {
     const { name, version } = params;
     const output = JSON.stringify({
@@ -113,13 +116,7 @@ describe('_mockNpmShow', () => {
       versions: Object.keys(data[name].versions),
     });
 
-    return {
-      stdout: output,
-      stderr: '',
-      all: output,
-      success: true,
-      failed: false,
-    } as NpmResult;
+    return mockSpawnSuccess({ output });
   }
 
   const data = _makeRegistryData({
@@ -136,7 +133,15 @@ describe('_mockNpmShow', () => {
   it("errors if package doesn't exist", async () => {
     const emptyData = _makeRegistryData({});
     const result = await _mockNpmShow(emptyData, ['foo'], { cwd: '' });
-    expect(result).toEqual(getErrorResult('[fake] code E404 - foo - not found'));
+    expect(JSON.parse(result.stdout)).toEqual({
+      error: {
+        code: 'E404',
+        summary: 'No match found for version latest',
+        detail:
+          "'foo@latest' is not in this registry.\n\n" +
+          'Note that you can also install from a\ntarball, folder, http url, or git url.',
+      },
+    });
   });
 
   it('returns requested version plus dist-tags and version list', async () => {
@@ -171,7 +176,15 @@ describe('_mockNpmShow', () => {
 
   it("errors if requested version doesn't exist", async () => {
     const result = await _mockNpmShow(data, ['foo@2.0.0'], { cwd: '' });
-    expect(result).toEqual(getErrorResult('[fake] code E404 - foo@2.0.0 - not found'));
+    expect(JSON.parse(result.stdout)).toEqual({
+      error: {
+        code: 'E404',
+        summary: 'No match found for version 2.0.0',
+        detail:
+          "'foo@2.0.0' is not in this registry.\n\n" +
+          'Note that you can also install from a\ntarball, folder, http url, or git url.',
+      },
+    });
   });
 
   // support for this could be added later
@@ -181,38 +194,22 @@ describe('_mockNpmShow', () => {
 });
 
 describe('_mockNpmPublish', () => {
-  function getPublishResult(params: { error?: string; tag?: string }) {
+  function getPublishResult(params: { error?: string; tag?: string }): SpawnResult {
     const { error, tag } = params;
     if (!error && !packageJson) throw new Error('packageJson not set');
-    const stdout = error ? '' : `[fake] published ${packageJson?.name}@${packageJson?.version} with tag ${tag}`;
-    return {
-      stdout,
-      stderr: error || '',
-      all: stdout || error,
-      success: !error,
-      failed: !!error,
-    } as NpmResult;
+    if (error) {
+      return new MockSubprocessError({ output: error });
+    }
+    const output = `[fake] published ${packageJson?.name}@${packageJson?.version} with tag ${tag}`;
+    return mockSpawnSuccess({ output });
   }
-
-  let packageJson: PackageJson | undefined;
-
-  beforeAll(() => {
-    (readJsonModule.readJson as jest.MockedFunction<typeof readJsonModule.readJson>).mockImplementation((() => {
-      if (!packageJson) throw new Error('packageJson not set');
-      return packageJson;
-    }) as typeof readJsonModule.readJson);
-  });
-
-  afterEach(() => {
-    packageJson = undefined;
-  });
 
   it('throws if cwd is not specified', async () => {
     await expect(() => _mockNpmPublish({}, [], { cwd: '' })).rejects.toThrow('cwd is required for mock npm publish');
   });
 
   it('errors if reading package.json fails', async () => {
-    // this error is from the fs.readJsonSync mock, but it's the same code path as if reading the file fails
+    // this error is from the readJson mock, but it's the same code path as if reading the file fails
     await expect(() => _mockNpmPublish({}, [], { cwd: 'fake' })).rejects.toThrow('packageJson not set');
   });
 
@@ -238,7 +235,6 @@ describe('_mockNpmPublish', () => {
     expect(result).toEqual(getPublishResult({ tag: 'latest' }));
     expect(data.foo).toEqual({
       name: 'foo',
-      modified: expect.any(String),
       versions: { '1.0.0': packageJson },
       'dist-tags': { latest: '1.0.0' },
     });
@@ -254,7 +250,6 @@ describe('_mockNpmPublish', () => {
     expect(result).toEqual(getPublishResult({ tag: 'latest' }));
     expect(data.foo).toEqual({
       name: 'foo',
-      modified: expect.any(String),
       // latest tag is updated
       'dist-tags': { latest: '2.0.0' },
       versions: {
@@ -274,7 +269,6 @@ describe('_mockNpmPublish', () => {
     expect(result).toEqual(getPublishResult({ tag: 'beta' }));
     expect(data.foo).toEqual({
       name: 'foo',
-      modified: expect.any(String),
       // beta tag updated, latest not updated
       'dist-tags': { beta: '2.0.0', latest: '1.0.0' },
       versions: {
@@ -286,21 +280,15 @@ describe('_mockNpmPublish', () => {
 });
 
 describe('_mockNpmPack', () => {
-  let packageJson: PackageJson | undefined;
   let writtenFiles: (fs.PathLike | number)[] = [];
 
   beforeAll(() => {
-    (readJsonModule.readJson as jest.MockedFunction<typeof readJsonModule.readJson>).mockImplementation((() => {
-      if (!packageJson) throw new Error('packageJson not set');
-      return packageJson;
-    }) as typeof readJsonModule.readJson);
     (fs.writeFileSync as jest.MockedFunction<typeof fs.writeFileSync>).mockImplementation(filePath => {
       writtenFiles.push(String(filePath).replace(/\\/g, '/'));
     });
   });
 
   afterEach(() => {
-    packageJson = undefined;
     writtenFiles = [];
   });
 
@@ -317,10 +305,9 @@ describe('_mockNpmPack', () => {
     const registryData = {};
     packageJson = { name: 'foo', version: '1.0.0' };
     const result = await _mockNpmPack(registryData, [], { cwd: 'fake' });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: true,
-      failed: false,
-      all: 'foo-1.0.0.tgz',
+      output: 'foo-1.0.0.tgz',
       stdout: 'foo-1.0.0.tgz',
       stderr: '',
     });
@@ -332,10 +319,9 @@ describe('_mockNpmPack', () => {
     const registryData = {};
     packageJson = { name: '@foo/bar', version: '2.0.0' };
     const result = await _mockNpmPack(registryData, [], { cwd: 'fake' });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: true,
-      failed: false,
-      all: 'foo-bar-2.0.0.tgz',
+      output: 'foo-bar-2.0.0.tgz',
       stdout: 'foo-bar-2.0.0.tgz',
       stderr: '',
     });
@@ -346,38 +332,6 @@ describe('_mockNpmPack', () => {
 
 describe('mockNpm', () => {
   const npmMock = initNpmMock();
-  let packageJson: PackageJson | undefined;
-
-  beforeAll(() => {
-    (readJsonModule.readJson as jest.MockedFunction<typeof readJsonModule.readJson>).mockImplementation((() => {
-      if (!packageJson) throw new Error('packageJson not set');
-      return packageJson;
-    }) as typeof readJsonModule.readJson);
-  });
-
-  afterEach(() => {
-    packageJson = undefined;
-  });
-
-  // describe('mockFetchJson', () => {
-  //   it('mocks registry fetch', async () => {
-  //     npmMock.setRegistryData({ foo: { versions: ['1.0.0'] } });
-  //     expect(fetch.json).toHaveProperty('mock');
-  //     const result = await fetch.json('/foo');
-  //     expect(result).toEqual({
-  //       name: 'foo',
-  //       modified: expect.any(String),
-  //       versions: { '1.0.0': { name: 'foo', version: '1.0.0' } },
-  //       'dist-tags': { latest: '1.0.0' },
-  //     });
-  //   });
-
-  //   it('resets calls and registry after each test', () => {
-  //     expect(npmMock.mockFetchJson).not.toHaveBeenCalled();
-  //     // registry data for foo was set in the previous test but should have been cleared
-  //     expect(() => fetch.json('/foo')).toThrow('404 Not Found');
-  //   });
-  // });
 
   describe('getPublishedVersions', () => {
     it('gets data for a package', () => {
@@ -439,14 +393,6 @@ describe('mockNpm', () => {
           versions: ['1.0.0'],
         }),
       });
-      // expect(await fetch.json('/foo')).toEqual({
-      //   name: 'foo',
-      //   modified: expect.any(String),
-      //   versions: {
-      //     '1.0.0': { name: 'foo', version: '1.0.0' },
-      //   },
-      //   'dist-tags': { latest: '1.0.0' },
-      // });
     });
   });
 
@@ -470,10 +416,9 @@ describe('mockNpm', () => {
     it('mocks npm pack command', async () => {
       packageJson = { name: 'foo', version: '2.0.0' };
       const result = await npm(['pack'], { cwd: 'fake' });
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         success: true,
-        failed: false,
-        all: 'foo-2.0.0.tgz',
+        output: 'foo-2.0.0.tgz',
         stdout: 'foo-2.0.0.tgz',
         stderr: '',
       });
@@ -492,7 +437,7 @@ describe('mockNpm', () => {
       expect(npmMock.mock).toHaveBeenCalledWith(['foo'], expect.objectContaining({ cwd: '' }));
     });
 
-    it('TEMP mocks npm show command', async () => {
+    it('mocks npm show for registry fallback', async () => {
       npmMock.setRegistryData({ foo: { versions: ['1.0.0'] } });
       const result = await npm(['show', 'foo'], { cwd: '' });
       expect(result).toMatchObject({
@@ -506,7 +451,7 @@ describe('mockNpm', () => {
     const fakePublishResult = 'hi';
 
     it('respects mocked command override', async () => {
-      const mockPublish = jest.fn<MockNpmCommand>(() => Promise.resolve(fakePublishResult as unknown as MockNpmResult));
+      const mockPublish = jest.fn<MockNpmCommand>(() => Promise.resolve(fakePublishResult as unknown as SpawnResult));
       npmMock.setCommandOverride('publish', mockPublish);
       const result = await npm(['publish', 'foo'], { cwd: '' });
       expect(result).toEqual(fakePublishResult);
@@ -514,7 +459,7 @@ describe('mockNpm', () => {
     });
 
     it("respects extra mocked command that's not normally supported", async () => {
-      const mockFoo = jest.fn<MockNpmCommand>(() => Promise.resolve('hi' as unknown as MockNpmResult));
+      const mockFoo = jest.fn<MockNpmCommand>(() => Promise.resolve('hi' as unknown as SpawnResult));
       npmMock.setCommandOverride('foo', mockFoo);
       const result = await npm(['foo'], { cwd: '' });
       expect(result).toEqual('hi');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import { makePackageInfos, type PartialPackageInfos } from '../../__fixtures__/packageInfos';
 import { configList } from '../../commands/configList';
 import { getPackageGroups } from '../../monorepo/getPackageGroups';
@@ -47,13 +47,10 @@ describe('configList', () => {
     // Check carefully for indentation or extra whitespace issues if this snapshot changes!
     expect(output).toMatchInlineSnapshot(`
       "Main options (including defaults):
-        access: "restricted"
-        all: false
         authType: "authtoken"
         branch: "origin/foo"
         bump: true
         bumpDeps: true
-        canaryName: undefined
         changeDir: "change"
         changehint: "Run \\"beachball change\\" to create a change file"
         changelog:
@@ -64,26 +61,15 @@ describe('configList', () => {
         commit: true
         concurrency: 1
         defaultNpmTag: "latest"
-        depth: undefined
-        disallowedChangeTypes: null
         fetch: true
-        generateChangelog: true
+        generateChangelog: "md"
         gitTags: true
-        gitTimeout: undefined
         ignorePatterns: ["*.test.ts"]
-        message: ""
-        new: false
         npmReadConcurrency: 2
         path: ""
         publish: true
         push: true
-        registry: "https://registry.npmjs.org/"
         retries: 3
-        scope: null
-        tag: ""
-        timeout: undefined
-        type: null
-        version: false
         yes: true"
     `);
   });
@@ -138,5 +124,19 @@ describe('configList', () => {
     configListWrapper({ packageInfos: { 'pkg-a': {} } });
     const output = logs.getMockLines('log');
     expect(output).not.toContain('Package overrides:');
+  });
+
+  it('redacts secret options (token, gitToken) instead of printing them', () => {
+    configListWrapper({
+      options: {
+        token: 'super-secret-npm-token',
+        gitToken: 'super-secret-git-token',
+      },
+    });
+    const output = logs.getMockLines('log');
+    expect(output).not.toContain('super-secret-npm-token');
+    expect(output).not.toContain('super-secret-git-token');
+    expect(output).toContain('token: "[hidden]"');
+    expect(output).toContain('gitToken: "[hidden]"');
   });
 });

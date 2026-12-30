@@ -10,10 +10,19 @@ export interface ChangeFileInfo {
   comment: string;
   /** Package name the change was in */
   packageName: string;
-  /** Author email */
-  email: string;
-  /** How to bump packages that depend on this one */
-  dependentChangeType: ChangeType;
+  /**
+   * Author email. In v2, this was "email not defined" if unavailable.
+   * In v3, it's omitted if unavailable or if `changeFile.includeEmail` is false.
+   */
+  email?: string;
+  /**
+   * How to bump packages that depend on this one.
+   * At bump time, it defaults to `none` if type is `none`, or `patch` otherwise.
+   *
+   * As of beachball v3, the default value is no longer written to the change file.
+   */
+  // The default is set in updateRelatedChangeType
+  dependentChangeType?: ChangeType;
   /** Extra info added to the change file via custom prompts */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   [extraInfo: string]: any;
@@ -25,7 +34,7 @@ export interface ChangeFileInfo {
 export interface ChangeInfo extends ChangeFileInfo {
   /**
    * Commit hash where the change was made, if available.
-   * Will be undefined if `options.change.includeCommitHashes` is false.
+   * Will be undefined if `options.changelog.includeCommitHashes` is false.
    */
   commit?: string;
 }

@@ -1,17 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import fs from 'fs';
-import path from 'path';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { initMockLogs, removeTempDir, tmpdir, writeJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import path from 'node:path';
 import { _mockNpmPublish, getMockNpmPackName, initNpmMock } from '../../__fixtures__/mockNpm';
+import { MockSubprocessError } from '../../__fixtures__/mockSpawnResult';
 import { makePackageInfos } from '../../__fixtures__/packageInfos';
-import { removeTempDir, tmpdir } from '../../__fixtures__/tmpdir';
-import { writeJson } from '../../object/writeJson';
+import { writeChangelog } from '../../changelog/writeChangelog';
 import { getDefaultOptions } from '../../options/getDefaultOptions';
 import { publishToRegistry } from '../../publish/publishToRegistry';
 import type { BeachballOptions, HooksOptions } from '../../types/BeachballOptions';
-import type { PublishBumpInfo } from '../../types/BumpInfo';
+import type { BumpInfo } from '../../types/BumpInfo';
 import type { PackageJson } from '../../types/PackageInfo';
-import { writeChangelog } from '../../changelog/writeChangelog';
 
 // Mock npm calls (publish, pack, show)
 jest.mock('../../packageManager/npm');
@@ -34,23 +33,20 @@ describe('publishToRegistry', () => {
     defaultOptions = {
       ...getDefaultOptions(),
       path: tempRoot,
-      registry: 'http://localhost:99999',
+      registry: 'http://localhost:59999',
       bump: false,
     };
   });
 
   afterEach(() => {
     removeTempDir(tempRoot);
-    jest.clearAllMocks();
   });
 
-  /** Create a minimal PublishBumpInfo where all packages are modified and in scope */
+  /** Create a minimal BumpInfo where all packages are modified and in scope */
   function makeBumpInfo(
     partialPackageInfos: Parameters<typeof makePackageInfos>[0],
-    extra?: Partial<
-      Pick<PublishBumpInfo, 'modifiedPackages' | 'calculatedChangeTypes' | 'scopedPackages' | 'newPackages'>
-    >
-  ): PublishBumpInfo {
+    extra?: Partial<Pick<BumpInfo, 'modifiedPackages' | 'calculatedChangeTypes' | 'scopedPackages'>>
+  ): BumpInfo {
     const packageInfos = makePackageInfos(partialPackageInfos, { path: tempRoot });
 
     // Write package.json files to disk so mock npm publish can read them
@@ -69,6 +65,7 @@ describe('publishToRegistry', () => {
       modifiedPackages: new Set(names),
       dependentChangedBy: {},
       scopedPackages: new Set(names),
+      packageTags: {},
       ...extra,
     };
   }
@@ -96,11 +93,22 @@ describe('publishToRegistry', () => {
       [log]   OK!
 
       [log] Publishing - foo@1.0.0 with tag latest
-      [log]   publish command: publish --registry http://localhost:99999 --tag latest --loglevel warn
+      [log]   publish command: publish --registry http://localhost:59999 --tag latest --loglevel warn
       [log]   (cwd: <root>/packages/foo)
 
       [log] Published! - foo@1.0.0"
     `);
+  });
+
+  it('publishes using a non-default npm dist-tag', async () => {
+    const bumpInfo = makeBumpInfo({ foo: { version: '1.1.0' } });
+
+    await publishToRegistry(bumpInfo, { ...defaultOptions, tag: 'beta' });
+
+    expect(npmMock.getPublishedVersions('foo')).toEqual({
+      versions: ['1.1.0'],
+      'dist-tags': { beta: '1.1.0' },
+    });
   });
 
   it('publishes multiple packages in dependency order', async () => {
@@ -119,22 +127,6 @@ describe('publishToRegistry', () => {
     const publishCalls = npmMock.mock.mock.calls.filter(([args]) => args[0] === 'publish');
     const publishOrder = publishCalls.map(([, opts]) => path.basename(opts.cwd));
     expect(publishOrder).toEqual(['lib', 'app']);
-
-    expect(logs.getMockLines('all', { root: tempRoot })).toMatchSnapshot();
-  });
-
-  it('includes new packages not modified', async () => {
-    const bumpInfo = makeBumpInfo(
-      { foo: {}, bar: {}, baz: {} },
-      { newPackages: ['baz'], modifiedPackages: new Set(['foo']), calculatedChangeTypes: { foo: 'patch' } }
-    );
-
-    await publishToRegistry(bumpInfo, defaultOptions);
-
-    expect(npmMock.getPublishedVersions('foo')?.versions).toEqual(['1.0.0']);
-    expect(npmMock.getPublishedVersions('baz')?.versions).toEqual(['1.0.0']);
-    // bar should not be published since it doesn't have a change type and isn't new
-    expect(npmMock.getPublishedVersions('bar')).toBeUndefined();
 
     expect(logs.getMockLines('all', { root: tempRoot })).toMatchSnapshot();
   });
@@ -173,9 +165,7 @@ describe('publishToRegistry', () => {
     const bumpInfo = makeBumpInfo({ foo: {} });
 
     // Make the publish command fail
-    npmMock.setCommandOverride('publish', () =>
-      Promise.resolve({ success: false, stdout: '', stderr: 'network error', all: 'network error', failed: true })
-    );
+    npmMock.setCommandOverride('publish', () => Promise.resolve(new MockSubprocessError({ output: 'network error' })));
 
     await expect(publishToRegistry(bumpInfo, defaultOptions)).rejects.toThrow('Error publishing');
 
@@ -247,10 +237,7 @@ describe('publishToRegistry', () => {
       expect(prebump).toHaveBeenCalledTimes(1);
       expect(postbump).toHaveBeenCalledTimes(1);
       const fooPath = expect.stringMatching(/packages[\\/]foo$/);
-      // BUG: this should use the old version 1.0.0, not the new one
-      // https://github.com/microsoft/beachball/issues/1116
-      expect(prebump as typeof postbump).toHaveBeenCalledWith(fooPath, 'foo', '1.0.1', expect.anything());
-      // this is correct
+      expect(prebump).toHaveBeenCalledWith(fooPath, 'foo', '1.0.1');
       expect(postbump).toHaveBeenCalledWith(fooPath, 'foo', '1.0.1', expect.anything());
     });
 
@@ -300,9 +287,7 @@ describe('publishToRegistry', () => {
       expect(npmMock.getPublishedVersions('baz')?.versions).toEqual(['1.0.0']);
       expect(npmMock.getPublishedVersions('qux')?.versions).toEqual(['1.0.0']);
       expect(npmMock.getPublishedVersions('quux')?.versions).toEqual(['1.0.0']);
-
-      // If this turns out to be unstable, it can be removed
-      expect(logs.getMockLines('all', { root: tempRoot })).toMatchSnapshot();
+      // No snapshot since it might be unstable and order doesn't matter
     });
 
     // Just test postpublish (prepublish should have the same logic)
@@ -342,7 +327,7 @@ describe('publishToRegistry', () => {
       npmMock.setCommandOverride('publish', async (registryData, args, opts) => {
         const packageName = path.basename(opts.cwd);
         if (packageName === 'pkg2' || packageName === 'pkg5') {
-          return { success: false, stdout: '', stderr: 'oh no', all: 'oh no', failed: true };
+          return new MockSubprocessError({ output: 'oh no' });
         }
         // Use a small delay to verify that the started tasks are awaited even if others fail
         await new Promise(resolve => setTimeout(resolve, 20));

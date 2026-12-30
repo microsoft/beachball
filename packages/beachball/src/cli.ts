@@ -1,4 +1,4 @@
-import { findGitRoot } from 'workspace-tools';
+import { findGitRoot, findPackageRoot, getPackageInfo } from 'workspace-tools';
 import { bump } from './commands/bump';
 import { canary } from './commands/canary';
 import { change } from './commands/change';
@@ -9,35 +9,25 @@ import { migrate } from './commands/migrate';
 import { publish } from './commands/publish';
 import { sync } from './commands/sync';
 
-import { showVersion, showHelp } from './help';
-import { getPackageInfos } from './monorepo/getPackageInfos';
-import { getParsedOptions } from './options/getOptions';
+import { getOptions } from './options/getOptions';
 import { validate } from './validation/validate';
-import { getScopedPackages } from './monorepo/getScopedPackages';
 import { BeachballError } from './types/BeachballError';
-import { getPackageGroups } from './monorepo/getPackageGroups';
+import { createBasicCommandContext } from './monorepo/createCommandContext';
+
+// eslint-disable-next-line no-restricted-properties -- top-level call
+const processCwd = process.cwd();
+// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+const version = getPackageInfo(findPackageRoot(__dirname)!)?.version;
 
 (async () => {
   try {
-    // eslint-disable-next-line no-restricted-properties -- top-level call
-    findGitRoot(process.cwd());
+    findGitRoot(processCwd);
   } catch {
     throw new BeachballError('beachball only works in a git repository. Please initialize git and try again.');
   }
 
-  // eslint-disable-next-line no-restricted-properties -- this is the top level
-  const parsedOptions = getParsedOptions({ cwd: process.cwd(), argv: process.argv, env: process.env });
+  const parsedOptions = await getOptions({ cwd: processCwd, argv: process.argv, env: process.env, version });
   const options = parsedOptions.options;
-
-  if (options.help) {
-    showHelp();
-    return;
-  }
-
-  if (options.version) {
-    showVersion();
-    return;
-  }
 
   // Run the commands
   switch (options.command) {
@@ -50,8 +40,6 @@ import { getPackageGroups } from './monorepo/getPackageGroups';
     case 'publish': {
       const { context } = validate(parsedOptions, { checkDependencies: true });
 
-      // set a default publish message
-      options.message = options.message || 'applying package updates';
       await publish(options, context);
       break;
     }
@@ -74,17 +62,14 @@ import { getPackageGroups } from './monorepo/getPackageGroups';
     }
 
     case 'migrate': {
-      migrate(options);
+      migrate(parsedOptions);
       break;
     }
 
-    case 'sync': {
+    case 'sync':
       // This one is a special case where it doesn't run validate, so calculate the context here
-      const originalPackageInfos = getPackageInfos(parsedOptions);
-      const scopedPackages = getScopedPackages(options, originalPackageInfos);
-      await sync(options, { originalPackageInfos, scopedPackages });
+      await sync(options, createBasicCommandContext(parsedOptions));
       break;
-    }
 
     case 'change': {
       const { isChangeNeeded, context } = validate(parsedOptions, {
@@ -102,19 +87,13 @@ import { getPackageGroups } from './monorepo/getPackageGroups';
       break;
     }
 
-    case 'config': {
-      const originalPackageInfos = getPackageInfos(parsedOptions);
-      const scopedPackages = getScopedPackages(options, originalPackageInfos);
-      const packageGroups = getPackageGroups(originalPackageInfos, options.path, options.groups);
-      const configContext = { originalPackageInfos, scopedPackages, packageGroups };
-      const subcommand = options._extraPositionalArgs?.[0];
-      if (subcommand === 'list') {
-        configList(options, configContext);
-      } else {
-        configGet(options, configContext);
-      }
+    case 'config get':
+      configGet(options, createBasicCommandContext(parsedOptions));
       break;
-    }
+
+    case 'config list':
+      configList(options, createBasicCommandContext(parsedOptions));
+      break;
 
     default:
       throw new Error('Invalid command: ' + options.command);
@@ -127,11 +106,11 @@ import { getPackageGroups } from './monorepo/getPackageGroups';
     console.error(e.message);
   } else {
     // Unexpected error -- print full details including stack
-    showVersion();
+    console.log(`beachball v${version}`);
     console.error('Unexpected error while running beachball!');
     console.error((e as Error)?.stack || e);
   }
 
-  // eslint-disable-next-line no-restricted-properties -- this is the only place that should call process.exit
+  // eslint-disable-next-line n/no-process-exit -- this is the only place that should call process.exit
   process.exit(1);
 });

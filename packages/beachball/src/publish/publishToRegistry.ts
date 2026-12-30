@@ -1,19 +1,18 @@
+import { PGraphError } from 'p-graph';
 import { getCatalogs } from 'workspace-tools';
-import { performBump } from '../bump/performBump';
-import type { PublishBumpInfo } from '../types/BumpInfo';
-import type { BeachballOptions } from '../types/BeachballOptions';
-import { packagePublish } from '../packageManager/packagePublish';
-import { validatePackageVersions } from './validatePackageVersions';
-import { displayManualRecovery } from './displayManualRecovery';
-import { validatePackageDependencies } from './validatePackageDependencies';
-import { performPublishOverrides } from './performPublishOverrides';
-import { getPackagesToPublish } from './getPackagesToPublish';
 import { callHook } from '../bump/callHook';
+import { performBump } from '../bump/performBump';
 import { getPackageGraph } from '../monorepo/getPackageGraph';
-import type { PackageInfo } from '../types/PackageInfo';
+import { packagePublish } from '../packageManager/packagePublish';
 import { packPackage } from '../packageManager/packPackage';
 import { BeachballError } from '../types/BeachballError';
-import { getPackageGraphLayers } from './getPackageGraphLayers';
+import type { BeachballOptions } from '../types/BeachballOptions';
+import type { BumpInfo } from '../types/BumpInfo';
+import { displayManualRecovery } from './displayManualRecovery';
+import { getPackagesToPublish } from './getPackagesToPublish';
+import { performPublishOverrides } from './performPublishOverrides';
+import { validatePackageDependencies } from './validatePackageDependencies';
+import { validatePackageVersions } from './validatePackageVersions';
 
 /** For each layer, a mapping from package name to version */
 export type LayerVersionsJson = Record<string, string>[];
@@ -22,18 +21,22 @@ export type LayerVersionsJson = Record<string, string>[];
  * Publish all the bumped packages to the registry, OR if `packToPath` is specified,
  * pack the packages to that path instead of publishing.
  *
- * This will bump packages on the filesystem first if `options.bump` is true.
+ * This will bump packages on the filesystem (`performBump`) first if `options.bump` is true.
  */
-export async function publishToRegistry(bumpInfo: PublishBumpInfo, options: BeachballOptions): Promise<void> {
-  const { packToPath, verbose } = options;
+export async function publishToRegistry(bumpInfo: BumpInfo, options: BeachballOptions): Promise<void> {
+  const { packToPath } = options;
   const verb = packToPath ? 'pack' : 'publish';
 
   // bumpInfo already reflects in-memory bumps, but they're only written to disk if bump=true
+  // (this uses a separate package graph of all bumped packages, which was probably not intentional,
+  // but will stay that way for now)
   if (options.bump) {
     await performBump(bumpInfo, options);
+    console.log();
   }
 
-  // get the packages to publish, reducing the set by packages that don't need publishing
+  // Get the packages to publish, reducing the set by packages that don't need publishing.
+  // This is where packages with shouldPublish: false are filtered out.
   let packagesToPublish = getPackagesToPublish(bumpInfo, { logSkipped: true });
   if (!packagesToPublish.length) {
     console.log('Nothing to publish\n');
@@ -56,16 +59,16 @@ export async function publishToRegistry(bumpInfo: PublishBumpInfo, options: Beac
     throw new BeachballError('Pre-publish validation failed', { alreadyLogged: true });
   }
 
-  let layers: string[][] | undefined;
-  if (packToPath) {
-    // If packing, get the layers instead of toposorting
-    layers = getPackageGraphLayers({ packagesToPublish, bumpInfo, options });
-  } else if (options.concurrency === 1) {
-    // Otherwise, unless publishing concurrently, toposort the packages in case publishing fails
-    // partway through. We can reuse the layer logic for this. (Skip for concurrent publishing
-    // since p-graph handles ordering.)
-    packagesToPublish = getPackageGraphLayers({ packagesToPublish, bumpInfo, options }).flat();
-  }
+  // Build the package graph, used for both running hooks and publishing.
+  // It's also used to compute graph layers and sort packages to publish if needed.
+  const packageGraph = getPackageGraph(packagesToPublish, bumpInfo.packageInfos);
+
+  // Given the packages to publish and the full map of packages in the repo, organize the packages into
+  // graph layers that can be published in parallel. The first layer will be packages with no deps
+  // on other published packages, and the last layer will be root packages that depend on all others.
+  const layers = packageGraph.getLayers();
+  // This is the toposorted list of packages to publish
+  packagesToPublish = layers.flat();
 
   // performing publishConfig and workspace version overrides requires this procedure to
   // ONLY be run right before npm publish, but NOT in the git push
@@ -73,46 +76,38 @@ export async function publishToRegistry(bumpInfo: PublishBumpInfo, options: Beac
   performPublishOverrides(packagesToPublish, bumpInfo.packageInfos, catalogs);
 
   // if there is a prepublish hook perform a prepublish pass, calling the routine on each package
-  await callHook(options.hooks?.prepublish, packagesToPublish, bumpInfo.packageInfos, options.concurrency);
+  await callHook('prepublish', packageGraph, bumpInfo.packageInfos, options);
 
   // finally pass through doing the actual npm publish command
   const succeededPackages = new Set<string>();
 
-  const packagePublishInternal = async (packageInfo: PackageInfo) => {
-    let success: boolean;
-    if (packToPath && layers) {
-      success = await packPackage(packageInfo, { packToPath, verbose, layers });
-    } else {
-      success = (await packagePublish(packageInfo, options)).success;
-    }
-
-    if (success) {
-      succeededPackages.add(packageInfo.name);
-    } else {
-      throw new Error(`Error ${verb}ing! Refer to the previous logs for recovery instructions.`);
-    }
-  };
-
   try {
-    if (options.concurrency === 1) {
-      for (const pkg of packagesToPublish) {
-        await packagePublishInternal(bumpInfo.packageInfos[pkg]);
-      }
-    } else {
-      const packageGraph = getPackageGraph(packagesToPublish, bumpInfo.packageInfos, packagePublishInternal);
-      await packageGraph.run({
-        concurrency: options.concurrency,
-        // This option is set to true to ensure that all tasks that are started are awaited,
-        // this doesn't actually start tasks for packages of which dependencies have failed.
-        continue: true,
-      });
-    }
+    await packageGraph.run({
+      concurrency: options.concurrency,
+      // This option is set to true to ensure that all tasks that are started are awaited,
+      // but it doesn't start tasks for packages of which dependencies have failed.
+      continue: true,
+      run: async pkgName => {
+        const packageInfo = bumpInfo.packageInfos[pkgName];
+        let success: boolean;
+        if (packToPath) {
+          success = await packPackage(packageInfo, { ...options, packToPath, layers });
+        } else {
+          success = (await packagePublish(packageInfo, options)).success;
+        }
+
+        if (success) {
+          succeededPackages.add(pkgName);
+        } else {
+          throw new Error(`Error ${verb}ing! Refer to the previous logs for recovery instructions.`);
+        }
+      },
+    });
   } catch (error) {
-    // p-graph will throw an array of errors if it fails to run all tasks
     let err = error;
-    if (Array.isArray(error)) {
+    if (err instanceof PGraphError) {
       // Dedupe the error messages since they'll usually be the same ("Error publishing! ...")
-      const errorSet = new Set(error.map(e => (e as Error).message || String(e)));
+      const errorSet = new Set(err.errors.map(e => (e as Error).message || String(e)));
       err = new Error(Array.from(errorSet).join('\n\n'));
     }
 
@@ -128,5 +123,5 @@ export async function publishToRegistry(bumpInfo: PublishBumpInfo, options: Beac
   }
 
   // if there is a postpublish hook perform a postpublish pass, calling the routine on each package
-  await callHook(options.hooks?.postpublish, packagesToPublish, bumpInfo.packageInfos, options.concurrency);
+  await callHook('postpublish', packageGraph, bumpInfo.packageInfos, options);
 }

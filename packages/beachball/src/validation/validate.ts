@@ -1,25 +1,27 @@
+import path from 'node:path';
 import { getUntrackedChanges } from 'workspace-tools';
-import { isValidAuthType } from './isValidAuthType';
-import { isValidChangeType } from './isValidChangeType';
-import { isValidGroupedPackageOptions, isValidGroupOptions } from './isValidGroupOptions';
-import type { BeachballOptions, ParsedOptions } from '../types/BeachballOptions';
-import { isValidChangelogOptions } from './isValidChangelogOptions';
-import { readChangeFiles } from '../changefile/readChangeFiles';
-import { getPackageInfos } from '../monorepo/getPackageInfos';
-import { getPackageGroups } from '../monorepo/getPackageGroups';
-import { getDisallowedChangeTypes } from '../changefile/getDisallowedChangeTypes';
-import { areChangeFilesDeleted } from './areChangeFilesDeleted';
-import { validatePackageDependencies } from '../publish/validatePackageDependencies';
 import { bumpInMemory } from '../bump/bumpInMemory';
-import { isValidDependentChangeType } from './isValidDependentChangeType';
-import { getPackagesToPublish } from '../publish/getPackagesToPublish';
+import { getChangedPackages } from '../changefile/getChangedPackages';
+import { getDisallowedChangeTypes } from '../changefile/getDisallowedChangeTypes';
+import { readChangeFiles } from '../changefile/readChangeFiles';
+import { getMigrationIssues } from '../commands/migrate';
 import { env } from '../env';
 import { bulletedList } from '../logging/bulletedList';
+import { getPackageGroups } from '../monorepo/getPackageGroups';
+import { getPackageInfos, getRawPackageInfos } from '../monorepo/getPackageInfos';
+import { getScopedPackages } from '../monorepo/getScopedPackages';
+import { getPackagesToPublish } from '../publish/getPackagesToPublish';
+import { validatePackageDependencies } from '../publish/validatePackageDependencies';
 import { BeachballError } from '../types/BeachballError';
+import type { ParsedOptions } from '../types/BeachballOptions';
 import type { BumpInfo } from '../types/BumpInfo';
 import type { ChangeCommandContext, CommandContext } from '../types/CommandContext';
-import { getScopedPackages } from '../monorepo/getScopedPackages';
-import { getChangedPackages } from '../changefile/getChangedPackages';
+import { areChangeFilesDeleted } from './areChangeFilesDeleted';
+import { isValidAuthType } from './isValidAuthType';
+import { isValidChangelogOptions } from './isValidChangelogOptions';
+import { isValidChangeType } from './isValidChangeType';
+import { isValidDependentChangeType } from './isValidDependentChangeType';
+import { isValidGroupedPackageOptions, isValidGroupOptions } from './isValidGroupOptions';
 
 export type ValidateOptions = {
   /**
@@ -54,15 +56,8 @@ type ValidationResult = {
  * If `validateOptions.checkChangeNeeded` is true, also check whether change files are needed.
  * @returns Various info retrieved during validation which is also needed by other functions.
  */
-export function validate(parsedOptions: ParsedOptions, validateOptions: ValidateOptions): ValidationResult;
-/** @deprecated Use other signature */
-export function validate(options: BeachballOptions, validateOptions?: ValidateOptions): ValidationResult;
-export function validate(
-  _options: BeachballOptions | ParsedOptions,
-  validateOptions?: ValidateOptions
-): ValidationResult {
-  const options = 'options' in _options ? _options.options : _options;
-
+export function validate(parsedOptions: ParsedOptions, validateOptions: ValidateOptions): ValidationResult {
+  const { options } = parsedOptions;
   const { allowMissingChangeFiles, checkChangeNeeded, checkDependencies } = validateOptions || {};
 
   console.log('\nValidating options and change files...');
@@ -83,12 +78,28 @@ export function validate(
     !env.isCI && console.warn('Changes in these files will not trigger a prompt for change descriptions');
   }
 
-  const originalPackageInfos =
-    // eslint-disable-next-line @ms-cloudpack/no-deprecated
-    'cliOptions' in _options ? getPackageInfos(_options) : getPackageInfos(options.path);
+  const rawPackageInfos = getRawPackageInfos(parsedOptions.options);
+  const { updates: migrationUpdates } = getMigrationIssues({
+    parsedOptions,
+    rawPackageInfos,
+    skipMigrations: [
+      'changelogJson', // skip additional filesystem check
+    ],
+  });
+  if (migrationUpdates.length) {
+    logValidationError(`The following config updates are needed for v3:\n${bulletedList(migrationUpdates)}`);
+  }
 
-  if (options.all && options.package) {
-    logValidationError('Cannot specify both "all" and "package" options');
+  const originalPackageInfos = getPackageInfos(parsedOptions, rawPackageInfos);
+
+  // options.all and options.package are marked with .conflicts() in optionDefinitions.
+  // TODO ideally options invalid for command should also be handled in parsing
+  if (options.all && ['publish', 'sync', 'bump'].includes(options.command)) {
+    // Error on this specific invalid usage because it may cause significant misunderstanding
+    logValidationError(`"all" option is not supported for the "${options.command}" command`);
+  } else if (options.package && ['publish', 'sync', 'bump', 'canary'].includes(options.command)) {
+    // Error on this specific invalid usage because it may cause significant misunderstanding
+    logValidationError(`"package" option is not supported for the "${options.command}" command`);
   } else if (options.package) {
     // TODO: combine with other package validation logic, including in getChangedPackages
     const packages = Array.isArray(options.package) ? options.package : [options.package];
@@ -107,6 +118,10 @@ export function validate(
 
   if (options.authType && !isValidAuthType(options.authType)) {
     logValidationError(`authType "${options.authType}" is not valid`);
+  }
+
+  if (typeof options.publishRoot === 'string' && path.isAbsolute(options.publishRoot)) {
+    logValidationError('publishRoot must be a relative path when specified as a string');
   }
 
   if (options.command === 'publish' && options.token !== undefined) {
@@ -167,10 +182,10 @@ export function validate(
       hasError = true;
     }
 
-    if (!change.dependentChangeType) {
-      logValidationError(`dependentChangeType is missing in ${changeFile}`);
-      hasError = true;
-    } else if (!isValidDependentChangeType(change.dependentChangeType, disallowedChangeTypes)) {
+    if (
+      change.dependentChangeType !== undefined &&
+      !isValidDependentChangeType(change.dependentChangeType, disallowedChangeTypes)
+    ) {
       logValidationError(`Invalid dependentChangeType detected in ${changeFile}: "${change.dependentChangeType}"`);
       hasError = true;
     }

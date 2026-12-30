@@ -1,10 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
-import { updateRelatedChangeType } from '../../bump/updateRelatedChangeType';
-import type { ChangeFileInfo, ChangeInfo, ChangeType } from '../../types/ChangeInfo';
 import { makePackageInfos, type PartialPackageInfos } from '../../__fixtures__/packageInfos';
-import type { PackageGroups } from '../../types/PackageInfo';
 import { getDependentsForPackages } from '../../bump/getDependentsForPackages';
+import { updateRelatedChangeType } from '../../bump/updateRelatedChangeType';
 import type { BeachballOptions } from '../../types/BeachballOptions';
+import type { ChangeFileInfo, ChangeInfo, ChangeType } from '../../types/ChangeInfo';
+import type { PackageGroups } from '../../types/PackageInfo';
 
 type RelatedChangeTypeParams = Omit<Parameters<typeof updateRelatedChangeType>[0], 'change'>;
 
@@ -68,6 +68,21 @@ describe('updateRelatedChangeType', () => {
 
     return params.bumpInfo;
   }
+
+  it.each([
+    { type: 'patch' as const, expected: { dep: 'patch', consumer: 'patch' } },
+    { type: 'none' as const, expected: { dep: 'none' } },
+  ])('defaults omitted dependentChangeType for a $type change', ({ type, expected }) => {
+    const bumpInfo = callUpdateRelatedChangeType({
+      changes: [{ packageName: 'dep', type }],
+      packages: {
+        dep: {},
+        consumer: { dependencies: { dep: '1.0.0' } },
+      },
+    });
+
+    expect(bumpInfo.calculatedChangeTypes).toEqual(expected);
+  });
 
   it('should bump dependent packages according to the dependentChangeTypes', () => {
     const bumpInfo = callUpdateRelatedChangeType({
@@ -252,11 +267,7 @@ describe('updateRelatedChangeType', () => {
 
     expect(bumpInfo.calculatedChangeTypes).toEqual({
       bar: 'major',
-      // This points out an interesting artifact of the new pre* support that should probably be
-      // better rationalized... (prior to that change, this would have been 'patch', which is
-      // more likely the expected behavior in general)
-      // https://github.com/microsoft/beachball/issues/947
-      foo: 'preminor',
+      foo: 'patch',
     });
   });
 
@@ -274,11 +285,25 @@ describe('updateRelatedChangeType', () => {
 
     expect(bumpInfo.calculatedChangeTypes).toEqual({
       bar: 'major',
-      // This points out an interesting artifact of the new pre* support that should probably be
-      // better rationalized... (prior to that change, this would have been 'patch', which is
-      // more likely the expected behavior in general)
-      // https://github.com/microsoft/beachball/issues/947
-      foo: 'preminor',
+      foo: 'patch',
+    });
+  });
+
+  it('keeps prerelease dependent fallback in the prerelease lane', () => {
+    const bumpInfo = callUpdateRelatedChangeType({
+      changes: [{ packageName: 'dep', type: 'premajor', dependentChangeType: 'premajor' }],
+      packages: {
+        dep: {},
+        consumer: {
+          dependencies: { dep: '1.0.0' },
+          beachball: { disallowedChangeTypes: ['premajor', 'preminor'] },
+        },
+      },
+    });
+
+    expect(bumpInfo.calculatedChangeTypes).toEqual({
+      dep: 'premajor',
+      consumer: 'prepatch',
     });
   });
 
@@ -419,12 +444,12 @@ describe('updateRelatedChangeType', () => {
       },
     });
 
-    // 'a' gets preminor because minor is disallowed for it.
-    // 'b' gets minor (not preminor) because the original dependentChangeType propagates,
+    // 'a' gets patch because minor is disallowed for it.
+    // 'b' gets minor (not patch) because the original dependentChangeType propagates,
     // not the downgraded type.
     expect(bumpInfo.calculatedChangeTypes).toEqual({
       dep: 'major',
-      a: 'preminor',
+      a: 'patch',
       b: 'minor',
     });
   });
@@ -448,7 +473,7 @@ describe('updateRelatedChangeType', () => {
     expect(bumpInfo.calculatedChangeTypes).toEqual({
       dep: 'major',
       foo: 'minor',
-      bar: 'preminor',
+      bar: 'patch',
     });
   });
 

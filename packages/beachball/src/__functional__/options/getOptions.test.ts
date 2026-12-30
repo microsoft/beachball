@@ -1,107 +1,11 @@
-import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
-import fs from 'fs';
-import path from 'path';
+import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import { RepositoryFactory } from '../../__fixtures__/repositoryFactory';
-import { getOptions, getParsedOptions } from '../../options/getOptions';
+import { getDefaultOptions } from '../../options/getDefaultOptions';
+import { getOptions } from '../../options/getOptions';
 import type { RepoOptions } from '../../types/BeachballOptions';
-import { writeJson } from '../../object/writeJson';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
 
-describe('getOptions (deprecated)', () => {
-  initMockLogs({ alsoLog: ['error', 'warn'] });
-
-  let repositoryFactory: RepositoryFactory;
-  // Don't reuse a repo in these tests! If multiple tests load beachball.config.js from the same path,
-  // it will use the version from the require cache, which will have outdated contents.
-
-  const baseArgv = () => ['node.exe', 'bin.js'];
-
-  const inDirectory = <T>(directory: string, cb: () => T): T => {
-    const originalDirectory = process.cwd();
-    process.chdir(directory);
-    try {
-      return cb();
-    } finally {
-      process.chdir(originalDirectory);
-    }
-  };
-
-  beforeAll(() => {
-    repositoryFactory = new RepositoryFactory('single');
-  });
-
-  afterAll(() => {
-    repositoryFactory.cleanUp();
-  });
-
-  it('uses the branch name defined in beachball.config.js', () => {
-    const repo = repositoryFactory.cloneRepository();
-    const config = inDirectory(repo.rootPath, () => {
-      fs.writeFileSync('beachball.config.js', 'module.exports = { branch: "origin/foo" };');
-      // eslint-disable-next-line @ms-cloudpack/no-deprecated
-      return getOptions(baseArgv());
-    });
-    expect(config.branch).toEqual('origin/foo');
-  });
-
-  it('reads config from package.json', () => {
-    const repo = repositoryFactory.cloneRepository();
-    const config = inDirectory(repo.rootPath, () => {
-      writeJson('package.json', { beachball: { branch: 'origin/foo' } });
-      // eslint-disable-next-line @ms-cloudpack/no-deprecated
-      return getOptions(baseArgv());
-    });
-    expect(config.branch).toEqual('origin/foo');
-  });
-
-  it('finds a .beachballrc.json file', () => {
-    const repo = repositoryFactory.cloneRepository();
-    const config = inDirectory(repo.rootPath, () => {
-      writeJson('.beachballrc.json', { branch: 'origin/foo' });
-      // eslint-disable-next-line @ms-cloudpack/no-deprecated
-      return getOptions(baseArgv());
-    });
-    expect(config.branch).toEqual('origin/foo');
-  });
-
-  it('--config overrides configuration path', () => {
-    const repo = repositoryFactory.cloneRepository();
-    const config = inDirectory(repo.rootPath, () => {
-      fs.writeFileSync('beachball.config.js', 'module.exports = { branch: "origin/main" };');
-      fs.writeFileSync('alternate.config.js', 'module.exports = { branch: "origin/foo" };');
-      // eslint-disable-next-line @ms-cloudpack/no-deprecated
-      return getOptions([...baseArgv(), '--config', 'alternate.config.js']);
-    });
-    expect(config.branch).toEqual('origin/foo');
-  });
-
-  it('merges options including objects', () => {
-    const repo = repositoryFactory.cloneRepository();
-    // Ideally this test should include nested objects from multiple sources, but as of writing,
-    // the only place that can have nested objects is the repo options.
-    const repoOptions: Partial<RepoOptions> = {
-      access: 'public',
-      publish: false,
-      disallowedChangeTypes: null,
-      changelog: {
-        groups: [{ mainPackageName: 'foo', include: ['foo'], changelogPath: '.' }],
-      },
-    };
-    const config = inDirectory(repo.rootPath, () => {
-      fs.writeFileSync('beachball.config.js', `module.exports = ${JSON.stringify(repoOptions)};`);
-      // eslint-disable-next-line @ms-cloudpack/no-deprecated
-      return getOptions([...baseArgv(), '--disallowed-change-types', 'patch']);
-    });
-    expect(config).toMatchObject({
-      access: 'public',
-      publish: false,
-      disallowedChangeTypes: ['patch'],
-    });
-    expect(config.changelog).toEqual(repoOptions.changelog);
-  });
-});
-
-describe('getParsedOptions', () => {
+describe('getOptions', () => {
   initMockLogs({ alsoLog: ['error', 'warn'] });
 
   let repositoryFactory: RepositoryFactory;
@@ -109,7 +13,7 @@ describe('getParsedOptions', () => {
   // it will use the version from the require cache, which will have outdated contents.
 
   // Return a new object each time since getRepoOptions caches the result based on object identity.
-  const baseArgv = () => ['node', 'beachball', 'stuff'];
+  const baseArgv = () => ['node', 'beachball', 'check'];
 
   beforeAll(() => {
     repositoryFactory = new RepositoryFactory('single');
@@ -119,46 +23,12 @@ describe('getParsedOptions', () => {
     repositoryFactory.cleanUp();
   });
 
-  it('uses the branch name defined in beachball.config.js', () => {
+  it('--config overrides configuration path', async () => {
     const repo = repositoryFactory.cloneRepository();
-    const repoOptions: Partial<RepoOptions> = { branch: 'origin/foo' };
-    fs.writeFileSync(
-      path.join(repo.rootPath, 'beachball.config.js'),
-      `module.exports = ${JSON.stringify(repoOptions)};`
-    );
+    repo.writeFile('beachball.config.js', 'module.exports = { branch: "origin/main" };');
+    repo.writeFile('alternate.config.js', 'module.exports = { branch: "origin/foo" };');
 
-    const parsedOptions = getParsedOptions({ argv: baseArgv(), env: {}, cwd: repo.rootPath });
-    expect(parsedOptions).toEqual({
-      options: expect.objectContaining({ branch: 'origin/foo' }),
-      cliOptions: { path: repo.rootPath, command: 'stuff' },
-    });
-  });
-
-  it('reads config from package.json', () => {
-    const repo = repositoryFactory.cloneRepository();
-    writeJson(path.join(repo.rootPath, 'package.json'), { beachball: { branch: 'origin/foo' } });
-
-    const parsedOptions = getParsedOptions({ argv: baseArgv(), env: {}, cwd: repo.rootPath });
-    expect(parsedOptions).toEqual({
-      options: expect.objectContaining({ branch: 'origin/foo' }),
-      cliOptions: { path: repo.rootPath, command: 'stuff' },
-    });
-  });
-
-  it('finds a .beachballrc.json file', () => {
-    const repo = repositoryFactory.cloneRepository();
-    writeJson(path.join(repo.rootPath, '.beachballrc.json'), { branch: 'origin/foo' });
-
-    const parsedOptions = getParsedOptions({ argv: baseArgv(), env: {}, cwd: repo.rootPath });
-    expect(parsedOptions.options.branch).toEqual('origin/foo');
-  });
-
-  it('--config overrides configuration path', () => {
-    const repo = repositoryFactory.cloneRepository();
-    fs.writeFileSync(path.join(repo.rootPath, 'beachball.config.js'), 'module.exports = { branch: "origin/main" };');
-    fs.writeFileSync(path.join(repo.rootPath, 'alternate.config.js'), 'module.exports = { branch: "origin/foo" };');
-
-    const parsedOptions = getParsedOptions({
+    const parsedOptions = await getOptions({
       argv: [...baseArgv(), '--config', 'alternate.config.js'],
       env: {},
       cwd: repo.rootPath,
@@ -166,52 +36,28 @@ describe('getParsedOptions', () => {
     expect(parsedOptions.options.branch).toEqual('origin/foo');
   });
 
-  it('overrides repo options with CLI options', () => {
+  it('overrides repo options with CLI options', async () => {
     const repo = repositoryFactory.cloneRepository();
-    const repoOptions: Partial<RepoOptions> = { branch: 'origin/foo' };
-    fs.writeFileSync(
-      path.join(repo.rootPath, 'beachball.config.js'),
-      `module.exports = ${JSON.stringify(repoOptions)};`
-    );
+    const repoOptions: Partial<RepoOptions> = { branch: 'origin/foo', bump: false };
+    repo.writeFile('beachball.config.js', `module.exports = ${JSON.stringify(repoOptions)};`);
 
-    const parsedOptions = getParsedOptions({
-      argv: [...baseArgv(), '--branch', 'origin/bar'],
+    const parsedOptions = await getOptions({
+      argv: [...baseArgv(), '--branch', 'origin/bar', '--bump'],
       cwd: repo.rootPath,
       env: {},
     });
     expect(parsedOptions).toEqual({
-      options: expect.objectContaining({ branch: 'origin/bar' }),
-      cliOptions: { path: repo.rootPath, command: 'stuff', branch: 'origin/bar' },
-    });
-  });
-
-  it('merges options including objects', () => {
-    const repo = repositoryFactory.cloneRepository();
-    // Ideally this test should include nested objects from multiple sources, but as of writing,
-    // the only place that can have nested objects is the repo options.
-    const repoOptions: Partial<RepoOptions> = {
-      access: 'public',
-      publish: false,
-      disallowedChangeTypes: null,
-      changelog: {
-        groups: [{ mainPackageName: 'foo', include: ['foo'], changelogPath: '.' }],
+      options: {
+        ...getDefaultOptions(),
+        ...repoOptions,
+        branch: 'origin/bar',
+        bump: true,
+        command: 'check',
+        path: repo.rootPath,
       },
-    };
-    fs.writeFileSync(
-      path.join(repo.rootPath, 'beachball.config.js'),
-      `module.exports = ${JSON.stringify(repoOptions)};`
-    );
-
-    const parsedOptions = getParsedOptions({
-      argv: [...baseArgv(), '--disallowed-change-types', 'patch'],
-      cwd: repo.rootPath,
-      env: {},
+      repoOptions,
+      configPath: repo.pathTo('beachball.config.js'),
+      cliOptions: { path: repo.rootPath, command: 'check', branch: 'origin/bar', bump: true },
     });
-    expect(parsedOptions.options).toMatchObject({
-      access: 'public',
-      publish: false,
-      disallowedChangeTypes: ['patch'],
-    });
-    expect(parsedOptions.options.changelog).toEqual(repoOptions.changelog);
   });
 });

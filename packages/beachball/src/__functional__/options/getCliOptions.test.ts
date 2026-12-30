@@ -1,13 +1,20 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { getCliOptions } from '../../options/getCliOptions';
-import { findProjectRoot, getDefaultRemoteBranch } from 'workspace-tools';
+import { describe, expect, it, jest } from '@jest/globals';
+import { findProjectRoot, resolveRemoteAndBranch } from 'workspace-tools';
+import { getCliOptions, type ProgramContext } from '../../options/getCliOptions';
+import { CommanderError } from 'commander';
+import { allCommandNames } from '../../options/commandDefinitions';
 
-jest.mock('workspace-tools', () => {
-  return {
-    getDefaultRemoteBranch: jest.fn((options: { branch?: string }) => `origin/${options.branch || 'main'}`),
-    findProjectRoot: jest.fn(() => 'fake-root'),
-  };
-});
+jest.mock('workspace-tools', () => ({
+  ...jest.requireActual<typeof import('workspace-tools')>('workspace-tools'),
+  resolveRemoteAndBranch: jest.fn((options: { branch?: string }) => {
+    if (options.branch?.includes('/')) {
+      const [remote, remoteBranch] = options.branch.split('/');
+      return { remote, remoteBranch };
+    }
+    return { remote: 'origin', remoteBranch: options.branch || 'main' };
+  }),
+  findProjectRoot: jest.fn(() => 'fake-root'),
+}));
 
 //
 // These tests cover a mix of built-in parser behavior, provided options, and custom overrides.
@@ -23,17 +30,20 @@ describe('getCliOptions', () => {
   const defaults = { command: 'change', path: projectRoot };
 
   /** test wrapper for `getCliOptions` which adds common args */
-  function getCliOptionsTest(args: string[], cwd?: string, env?: NodeJS.ProcessEnv) {
+  function getCliOptionsTest(
+    params: {
+      args: string[];
+    } & Omit<Partial<ProgramContext>, 'argv'>
+  ) {
+    const { args, ...rest } = params;
     return getCliOptions({
       argv: ['node', 'beachball', ...args],
-      cwd: cwd || projectRoot,
-      env: env || {},
+      cwd: projectRoot,
+      env: {},
+      outputOptions: { writeOut: jest.fn(), writeErr: jest.fn() },
+      ...rest,
     });
   }
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
 
   // start by making sure nothing went wrong with the mock
   it('uses fake project root', () => {
@@ -41,115 +51,58 @@ describe('getCliOptions', () => {
   });
 
   it('parses no args (adds path to result)', () => {
-    const options = getCliOptionsTest([]);
+    const options = getCliOptionsTest({ args: [] });
     expect(options).toEqual(defaults);
   });
 
   it('parses command', () => {
-    const options = getCliOptionsTest(['check']);
+    const options = getCliOptionsTest({ args: ['check'] });
     expect(options).toEqual({ ...defaults, command: 'check' });
   });
 
+  // More extensive option parsing tests are in BeachballCommand.test.ts
   it('parses options', () => {
     // use a basic option of each value type (except arrays, tested later)
-    const options = getCliOptionsTest(['--type', 'patch', '--access=public', '--fetch', '--depth', '1']);
+    const options = getCliOptionsTest({ args: ['--type', 'patch', '--access=public', '--fetch', '--depth', '1'] });
     expect(options).toEqual({ ...defaults, type: 'patch', access: 'public', fetch: true, depth: 1 });
   });
 
   it('parses command and options', () => {
-    const options = getCliOptionsTest(['publish', '--tag', 'foo']);
+    const options = getCliOptionsTest({ args: ['publish', '--tag', 'foo'] });
     expect(options).toEqual({ ...defaults, command: 'publish', tag: 'foo' });
   });
 
-  it('parses array options with multiple values', () => {
-    const options = getCliOptionsTest(['--scope', 'foo', 'bar']);
-    expect(options).toEqual({ ...defaults, scope: ['foo', 'bar'] });
+  it('parses options given before the command', () => {
+    const options = getCliOptionsTest({ args: ['--tag', 'foo', 'publish', '--scope', 'bar'] });
+    expect(options).toEqual({ ...defaults, command: 'publish', tag: 'foo', scope: ['bar'] });
   });
 
-  it('parses array option specified multiple times', () => {
-    const options = getCliOptionsTest(['--scope', 'foo', '--scope', 'bar']);
-    expect(options).toEqual({ ...defaults, scope: ['foo', 'bar'] });
+  it('allows an array option to be specified multiple times', () => {
+    const options = getCliOptionsTest({ args: ['publish', '--scope', 'foo', '--scope', 'bar'] });
+    expect(options).toEqual({ ...defaults, command: 'publish', scope: ['foo', 'bar'] });
   });
 
-  // documenting that this is not currently supported (could change in the future if desired)
-  it('does not parse values with commas as separate array entries', () => {
-    const options = getCliOptionsTest(['--scope', 'a,b', '--scope=c,d']);
-    expect(options).toEqual({ ...defaults, scope: ['a,b', 'c,d'] });
-  });
-
-  it('throws if non-array option is specified multiple times', () => {
-    expect(() => getCliOptionsTest(['--tag', 'foo', '--tag', 'baz'])).toThrow();
-  });
-
-  it('parses negated boolean option', () => {
-    const options = getCliOptionsTest(['--no-fetch']);
-    expect(options).toEqual({ ...defaults, fetch: false });
-  });
-
-  it('parses valid boolean option values', () => {
-    const falseOptions = getCliOptionsTest(['--fetch=false', '--yes', 'false']);
-    expect(falseOptions).toEqual({ ...defaults, fetch: false, yes: false });
-
-    const trueOptions = getCliOptionsTest(['--fetch=true', '--yes', 'true']);
-    expect(trueOptions).toEqual({ ...defaults, fetch: true, yes: true });
-  });
-
-  it('parses boolean flag with valid value', () => {
-    const falseOptions = getCliOptionsTest(['-y', 'false']);
-    expect(falseOptions).toEqual({ ...defaults, yes: false });
-
-    const trueOptions = getCliOptionsTest(['-y', 'true']);
-    expect(trueOptions).toEqual({ ...defaults, yes: true });
-  });
-
-  it('throws on invalid numeric value', () => {
-    expect(() => getCliOptionsTest(['--depth', 'foo'])).toThrow();
-  });
-
-  it('converts hyphenated options to camel case', () => {
-    const options = getCliOptionsTest(['--git-tags', '--dependent-change-type', 'patch']);
-    expect(options).toEqual({ ...defaults, gitTags: true, dependentChangeType: 'patch' });
-  });
-
-  it('supports camel case for options defined as hyphenated', () => {
-    const options = getCliOptionsTest([
-      '--gitTags',
-      '--dependentChangeType',
-      'patch',
-      '--disallowed-change-types',
-      'major',
-      'minor',
-    ]);
-    expect(options).toEqual({
-      ...defaults,
-      gitTags: true,
-      dependentChangeType: 'patch',
-      disallowedChangeTypes: ['major', 'minor'],
-    });
-  });
-
-  it('parses short option aliases', () => {
-    const options = getCliOptionsTest(['publish', '-t', 'test', '-r', 'http://whatever', '-y']);
-    expect(options).toEqual({ ...defaults, command: 'publish', tag: 'test', registry: 'http://whatever', yes: true });
-  });
-
-  it('parses long option aliases', () => {
-    const options = getCliOptionsTest(['--config', 'path/to/config.json', '--force', '--since', 'main']);
-    expect(options).toEqual({ ...defaults, configPath: 'path/to/config.json', forceVersions: true, fromRef: 'main' });
+  it('errors on invalid value', () => {
+    const outputOptions = { writeOut: jest.fn(), writeErr: jest.fn() };
+    expect(() => getCliOptionsTest({ args: ['--depth', 'foo'], outputOptions })).toThrow(CommanderError);
+    expect(outputOptions.writeOut).not.toHaveBeenCalled();
+    expect(outputOptions.writeErr).toHaveBeenCalledWith(
+      "error: option '--depth <num>' argument 'foo' is invalid. Expected numeric value.\n"
+    );
   });
 
   it('for canary command, adds canary tag and ignores regular tag', () => {
-    const options = getCliOptionsTest(['canary', '--tag', 'bar']);
+    const options = getCliOptionsTest({ args: ['canary', '--tag', 'bar'] });
     expect(options).toEqual({ ...defaults, command: 'canary', tag: 'canary' });
   });
 
   it('for canary command, uses canaryName as tag and ignores regular tag', () => {
-    const options = getCliOptionsTest(['canary', '--canary-name', 'foo', '--tag', 'bar']);
+    const options = getCliOptionsTest({ args: ['canary', '--canary-name', 'foo', '--tag', 'bar'] });
     expect(options).toEqual({ ...defaults, command: 'canary', canaryName: 'foo', tag: 'foo' });
   });
 
   it('does not set tag to canaryName for non-canary command', () => {
-    const options = getCliOptionsTest(['publish', '--canary-name', 'foo', '--tag', 'bar']);
+    const options = getCliOptionsTest({ args: ['publish', '--canary-name', 'foo', '--tag', 'bar'] });
     expect(options).toEqual({ ...defaults, command: 'publish', canaryName: 'foo', tag: 'bar' });
   });
 
@@ -157,91 +110,113 @@ describe('getCliOptions', () => {
     mockFindProjectRoot.mockImplementationOnce(() => {
       throw new Error('nope');
     });
-    const options = getCliOptionsTest([], 'somewhere');
+    const options = getCliOptionsTest({ args: [], cwd: 'somewhere' });
     expect(options).toEqual({ ...defaults, path: 'somewhere' });
   });
 
-  it('uses provided branch if it contains a slash', () => {
-    const options = getCliOptionsTest(['--branch', 'someremote/foo']);
+  it('uses provided branch with remote', () => {
+    // resolveRemoteAndBranch is mocked to use branch.split('/') as remote and remoteBranch
+    const options = getCliOptionsTest({ args: ['--branch', 'someremote/foo'] });
     expect(options).toEqual({ ...defaults, branch: 'someremote/foo' });
-    // this is mocked at the top of the file
-    expect(getDefaultRemoteBranch).not.toHaveBeenCalled();
+    expect(resolveRemoteAndBranch).toHaveBeenCalled();
   });
 
-  it('adds default remote to branch without slash', () => {
-    const options = getCliOptionsTest(['--branch', 'foo']);
+  it('adds default remote to branch without remote', () => {
+    const options = getCliOptionsTest({ args: ['--branch', 'foo'] });
     expect(options).toEqual({ ...defaults, branch: 'origin/foo' });
-    // eslint-disable-next-line -- variadic signature issues (incorrect deprecated flag and incorrect jest inference)
-    expect(getDefaultRemoteBranch).toHaveBeenCalledWith({ branch: 'foo', verbose: undefined, cwd: projectRoot } as any);
+    expect(resolveRemoteAndBranch).toHaveBeenCalledWith({
+      branch: 'foo',
+      verbose: undefined,
+      cwd: projectRoot,
+      strict: true,
+    });
   });
 
-  it('preserves additional string options', () => {
-    const options = getCliOptionsTest(['--foo', 'bar', '--baz=qux']);
-    expect(options).toEqual({ ...defaults, foo: 'bar', baz: 'qux' });
-  });
-
-  it('handles additional boolean flags as booleans', () => {
-    const options = getCliOptionsTest(['--foo', '--no-bar']);
-    expect(options).toEqual({ ...defaults, foo: true, bar: false });
-  });
-
-  it('handles additional boolean text values as booleans', () => {
-    const options = getCliOptionsTest(['--foo', 'true', '--bar=false']);
-    expect(options).toEqual({ ...defaults, foo: true, bar: false });
-  });
-
-  it('handles additional numeric values as numbers', () => {
-    const options = getCliOptionsTest(['--foo', '1', '--bar=2']);
-    expect(options).toEqual({ ...defaults, foo: 1, bar: 2 });
-  });
-
-  it('handles additional option specified multiple times as array', () => {
-    const options = getCliOptionsTest(['--foo', 'bar', '--foo', 'baz']);
-    expect(options).toEqual({ ...defaults, foo: ['bar', 'baz'] });
-  });
-
-  // documenting current behavior (doesn't have to stay this way)
-  it('for additional options, does not handle multiple values as part of array', () => {
-    // in this case the trailing value "baz" would be treated as the command since it's the first
-    // positional option
-    const options = getCliOptionsTest(['--foo', 'bar', 'baz']);
-    expect(options).toEqual({ ...defaults, foo: 'bar', command: 'baz' });
-  });
-
-  it('gets NPM_TOKEN from environment', () => {
-    const options = getCliOptionsTest([], undefined, { NPM_TOKEN: 'fake-token' });
+  const tokenEnvs = ['NPM_TOKEN', 'BEACHBALL_NPM_TOKEN'] as const;
+  it.each(tokenEnvs)('gets %s from environment', envVar => {
+    const env = { [envVar]: 'fake-token' };
+    const options = getCliOptionsTest({ args: [], env });
     expect(options).toEqual({ ...defaults, token: 'fake-token' });
   });
 
-  it('prefers CLI token over NPM_TOKEN environment variable', () => {
-    const options = getCliOptionsTest(['--token', 'cli-token'], undefined, { NPM_TOKEN: 'env-token' });
+  it.each(tokenEnvs)('prefers CLI token over %s environment variable', envVar => {
+    const options = getCliOptionsTest({ args: ['--token', 'cli-token'], env: { [envVar]: 'env-token' } });
     expect(options).toEqual({ ...defaults, token: 'cli-token' });
   });
 
-  it('prefers empty string CLI token over NPM_TOKEN environment variable', () => {
-    const options = getCliOptionsTest(['--token', ''], undefined, { NPM_TOKEN: 'env-token' });
+  it.each(tokenEnvs)('prefers empty string CLI token over %s environment variable', envVar => {
+    const options = getCliOptionsTest({ args: ['--token', ''], env: { [envVar]: 'env-token' } });
     expect(options).toEqual({ ...defaults, token: '' });
+  });
+
+  it('prefers BEACHBALL_NPM_TOKEN over NPM_TOKEN environment variable', () => {
+    const options = getCliOptionsTest({
+      args: [],
+      env: { NPM_TOKEN: 'env-token', BEACHBALL_NPM_TOKEN: 'beachball-env-token' },
+    });
+    expect(options).toEqual({ ...defaults, token: 'beachball-env-token' });
+  });
+
+  it('shows top-level help text', () => {
+    const outputOptions = { writeOut: jest.fn(), writeErr: jest.fn() };
+    expect(() => getCliOptionsTest({ args: ['--help'], outputOptions, version: 'x.y.z' })).toThrow(CommanderError);
+    expect(outputOptions.writeErr).not.toHaveBeenCalled();
+    expect(outputOptions.writeOut).toHaveBeenCalledTimes(1);
+    // Make sure the help text looks reasonable
+    expect(outputOptions.writeOut.mock.calls[0][0]).toMatchSnapshot();
+  });
+
+  it.each(allCommandNames)('shows "%s" command help text', cmdName => {
+    const outputOptions = { writeOut: jest.fn(), writeErr: jest.fn() };
+    expect(() =>
+      getCliOptionsTest({ args: [...cmdName.split(' '), '--help'], outputOptions, version: 'x.y.z' })
+    ).toThrow(CommanderError);
+    expect(outputOptions.writeErr).not.toHaveBeenCalled();
+    expect(outputOptions.writeOut).toHaveBeenCalledTimes(1);
+    // Make sure the help text looks reasonable
+    expect(outputOptions.writeOut.mock.calls[0][0]).toMatchSnapshot();
+  });
+
+  it('gets BEACHBALL_GIT_TOKEN from environment', () => {
+    const options = getCliOptionsTest({ args: [], env: { BEACHBALL_GIT_TOKEN: 'fake-github-token' } });
+    expect(options).toEqual({ ...defaults, gitToken: 'fake-github-token' });
   });
 
   describe('config command', () => {
     it('parses config get with setting name', () => {
-      const options = getCliOptionsTest(['config', 'get', 'branch']);
-      expect(options).toEqual({ ...defaults, command: 'config', _extraPositionalArgs: ['get', 'branch'] });
+      const options = getCliOptionsTest({ args: ['config', 'get', 'branch'] });
+      expect(options).toEqual({ ...defaults, command: 'config get', _extraPositionalArgs: ['branch'] });
+    });
+
+    it('parses config list', () => {
+      const options = getCliOptionsTest({ args: ['config', 'list'] });
+      expect(options).toEqual({ ...defaults, command: 'config list' });
     });
 
     it('parses config get with setting name and options', () => {
-      const options = getCliOptionsTest(['config', 'get', 'tag', '--package', 'my-pkg']);
+      const options = getCliOptionsTest({ args: ['config', 'get', 'tag', '--package', 'my-pkg'] });
       expect(options).toEqual({
         ...defaults,
-        command: 'config',
-        _extraPositionalArgs: ['get', 'tag'],
+        command: 'config get',
+        _extraPositionalArgs: ['tag'],
         package: ['my-pkg'],
       });
     });
 
-    it('still throws for non-config command with extra positional args', () => {
-      expect(() => getCliOptionsTest(['check', 'extra'])).toThrow(
-        'Only one positional argument (the command) is allowed'
+    it('errors if config is missing a subcommand', () => {
+      const outputOptions = { writeOut: jest.fn(), writeErr: jest.fn() };
+      expect(() => getCliOptionsTest({ args: ['config'], outputOptions })).toThrow(CommanderError);
+      expect(outputOptions.writeOut).not.toHaveBeenCalled();
+      // this shows the config help text
+      expect(outputOptions.writeErr).toHaveBeenCalledWith(expect.stringMatching(/^Usage:/));
+    });
+
+    it('errors for non-config command with extra positional args', () => {
+      const outputOptions = { writeOut: jest.fn(), writeErr: jest.fn() };
+      expect(() => getCliOptionsTest({ args: ['check', 'extra'], outputOptions })).toThrow(CommanderError);
+      expect(outputOptions.writeOut).not.toHaveBeenCalled();
+      expect(outputOptions.writeErr).toHaveBeenCalledWith(
+        "error: too many arguments for 'check'. Expected 0 arguments but got 1.\n"
       );
     });
   });

@@ -1,28 +1,27 @@
 import prompts from 'prompts';
 import { getBranchName, getCurrentHash, git, gitFailFast } from 'workspace-tools';
 import { bumpInMemory } from '../bump/bumpInMemory';
-import { createCommandContext } from '../monorepo/createCommandContext';
 import { bumpAndPush } from '../publish/bumpAndPush';
-import { getNewPackages } from '../publish/getNewPackages';
+import { createPublishBranch } from '../publish/createPublishBranch';
 import { publishToRegistry } from '../publish/publishToRegistry';
 import type { BeachballOptions } from '../types/BeachballOptions';
-import type { PublishBumpInfo } from '../types/BumpInfo';
+import type { BumpInfo } from '../types/BumpInfo';
 import type { CommandContext } from '../types/CommandContext';
 import { checkNpmAuthEnvPassthrough } from '../packageManager/npmAuthEnvPassthrough';
 
 /**
  * Potentially bump, publish, and push package changes depending on options.
+ *
+ * **WARNING:** This publish process is designed around a large, high-traffic repo which is very
+ * likely to be slow to publish, and to have additional PRs merged while publishing runs.
+ * This is why it's necessary to have multiple phases, retries, and merge conflict handling.
+ *
  * @param context Command context from `validate()`
  */
-export async function publish(options: BeachballOptions, context: CommandContext): Promise<void>;
-/** @deprecated Use other signature */
-export async function publish(options: BeachballOptions): Promise<void>;
-export async function publish(options: BeachballOptions, context?: CommandContext): Promise<void> {
+export async function publish(options: BeachballOptions, context: CommandContext): Promise<void> {
   console.log('Preparing to publish\n');
 
   const { path: cwd, branch, registry, tag, packToPath } = options;
-  // eslint-disable-next-line @ms-cloudpack/no-deprecated -- compat code
-  context ??= createCommandContext(options);
 
   // First, validate that we have changes to publish
   const { changeSet: changes } = context;
@@ -71,35 +70,18 @@ export async function publish(options: BeachballOptions, context?: CommandContex
 
   if (options.token) {
     // Verify that passing the npm auth token via env vars works (see function comment...)
-    await checkNpmAuthEnvPassthrough(options);
+    checkNpmAuthEnvPassthrough(options);
   }
 
   // checkout publish branch
-  const publishBranch = `publish_${Date.now()}`;
-
-  console.log(`Creating temporary publish branch ${publishBranch}\n`);
-  gitFailFast(['checkout', '-b', publishBranch], { cwd });
+  const publishBranch = createPublishBranch(cwd);
 
   if (!context.bumpInfo) {
     // This only applies for legacy usage (not by beachball directly)
     console.log(`Gathering info ${options.bump ? 'to bump versions' : 'about versions and changes'}\n`);
     context.bumpInfo = bumpInMemory(options, context);
   }
-  const bumpInfo: PublishBumpInfo = context.bumpInfo;
-
-  // eslint-disable-next-line @ms-cloudpack/no-deprecated
-  if (options.new) {
-    // Publish newly created packages even if they don't have change files
-    // (this is unlikely unless the packages were pushed without a PR that runs "beachball check")
-    console.log(
-      'Fetching all unmodified packages from the registry to check if there are any ' +
-        "newly-added packages that didn't have a change file...\n" +
-        '(NOTE: If your PR build runs `beachball check`, this step is unnecessarily slowing down ' +
-        "your publish process. In that case, it's recommended to remove `new: true` from your " +
-        'config or remove `--new` from your publish command.)\n'
-    );
-    bumpInfo.newPackages = await getNewPackages(bumpInfo, options);
-  }
+  const bumpInfo: BumpInfo = context.bumpInfo;
 
   // Step 1. Bump on disk + npm publish
   // npm / yarn publish
@@ -117,7 +99,7 @@ export async function publish(options: BeachballOptions, context?: CommandContex
   }
 
   // Step 2.
-  // - reset, fetch latest from origin/master (to ensure less chance of conflict),
+  // - reset, fetch latest from origin/master (to ensure less chance of conflict--see function comment),
   //   then bump on disk again + commit
   if (shouldBumpAndPush) {
     // this does its own section logging

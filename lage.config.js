@@ -9,14 +9,18 @@
  */
 const config = {
   npmClient: 'yarn',
+  // use fancy reporter locally and platform-specific ones for CI
+  reporter: process.env.CI || process.env.TF_BUILD ? undefined : 'fancy',
   pipeline: {
     build: {
       dependsOn: ['^build'],
       outputs: ['lib/**/*'],
     },
-    bundle: ['build'],
-    lint: ['build', 'depcheck', 'lint:skills', 'lint:versions'],
-    'lint:skills': [],
+    bundle: {
+      dependsOn: ['build'],
+      outputs: ['dist/**/*'],
+    },
+    lint: ['build', 'depcheck', 'lint:versions'],
     'lint:versions': [],
     depcheck: [],
     test: ['build'],
@@ -26,6 +30,8 @@ const config = {
       type: 'noop',
       dependsOn: ['test:unit', 'test:func', 'test:e2e'],
     },
+    // One of the tests uses the bundled output
+    '@microsoft/beachball-yarn-plugin-npmrc#test': ['build', 'bundle'],
     // These are not typically run directly, but the dependencies enforce ordering for beachball#test
     'test:unit': ['build'],
     'test:func': ['build', 'test:unit'],

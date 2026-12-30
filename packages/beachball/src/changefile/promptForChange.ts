@@ -18,11 +18,8 @@ export async function promptForChange(params: {
   packageInfos: PackageInfos;
   packageGroups: PackageGroups;
   recentMessages: string[];
-  email: string | null;
-  options: Pick<
-    BeachballOptions,
-    'message' | 'type' | 'dependentChangeType' | 'changeFilePrompt' | 'disallowedChangeTypes'
-  >;
+  email: string | undefined;
+  options: Pick<BeachballOptions, 'message' | 'type' | 'dependentChangeType' | 'changeFile' | 'disallowedChangeTypes'>;
 }): Promise<ChangeFileInfo[] | undefined> {
   const { changedPackages, email, options } = params;
   if (!changedPackages.length) {
@@ -56,8 +53,8 @@ export async function promptForChange(params: {
     if ((await determineAgent()).isAgent) {
       lines.push(
         '',
-        'For AI agents, you can ask the user to add the "beachball-change-files" skill ' +
-          '(see https://microsoft.github.io/beachball/concepts/ai-integration) ' +
+        'For AI agents, you can ask the user to add the "beachball-change-file" skill ' +
+          '(see https://microsoft.github.io/beachball/guides/ai-integration) ' +
           'for better manual instructions about creating change files.'
       );
     }
@@ -119,7 +116,7 @@ export async function _promptForPackageChange(
 export function _getChangeFileInfoFromResponse(params: {
   response: ChangePromptResponse;
   pkg: string;
-  email: string | null;
+  email: string | undefined;
   options: Pick<BeachballOptions, 'type' | 'message' | 'dependentChangeType'>;
 }): ChangeFileInfo | undefined {
   const { pkg, email, options } = params;
@@ -154,7 +151,7 @@ export function _getChangeFileInfoFromResponse(params: {
   return {
     ...(response as Required<ChangePromptResponse>),
     packageName: pkg,
-    email: email || 'email not defined',
-    dependentChangeType: options.dependentChangeType || (response.type === 'none' ? 'none' : 'patch'),
+    email: email || undefined,
+    ...(options.dependentChangeType !== undefined && { dependentChangeType: options.dependentChangeType }),
   };
 }

@@ -1,6 +1,7 @@
-import { git, parseRemoteBranch } from 'workspace-tools';
+import { getBranchName, getCurrentHash, git } from 'workspace-tools';
 import type { BeachballOptions } from '../types/BeachballOptions';
-import { gitFetch } from './fetch';
+import { gitFetch, type GitFetchParams } from './fetch';
+import { getRemoteBranch, type RemoteBranch } from './getRemoteBranch';
 import { bulletedList, type BulletList } from '../logging/bulletedList';
 import { BeachballError } from '../types/BeachballError';
 
@@ -18,33 +19,21 @@ import { BeachballError } from '../types/BeachballError';
  * Throws an error if history is inadequate and cannot be fixed.
  */
 export function ensureSharedHistory(
-  options: Pick<BeachballOptions, 'fetch' | 'path' | 'branch' | 'depth' | 'verbose'>
+  options: Pick<BeachballOptions, 'fetch' | 'path' | 'branch' | 'depth' | 'verbose' | 'gitToken'>
 ): void {
-  const { fetch, path: cwd, branch, depth, verbose } = options;
-  // `branch` should *usually* include a remote, but it's not guaranteed (see doc comment).
-  // `remote` is the remote name (e.g. "origin") or "" if `branch` was missing a remote.
-  // `remoteBranch` is the comparison branch name (e.g. "main").
-  const { remote, remoteBranch } = parseRemoteBranch({ branch, cwd });
+  const { fetch, path: cwd, branch, depth, verbose, gitToken } = options;
+  const { remote, remoteBranch } = getRemoteBranch(options);
 
   // Ensure the comparison branch ref exists
-  if (!hasBranchRef(branch, cwd)) {
+  if (!git(['rev-parse', '--verify', branch], { cwd }).success) {
     if (!fetch) {
       // If fetching is disabled, the target branch must be available for comparison locally.
       // This is most likely to be an issue in a CI build which does a shallow checkout (github
       // actions/checkout does this by default) and also disables beachball fetching.
-      logError('missing-branch', branch, remote, remoteBranch);
+      logError({ error: 'missing-branch', branch, remote, remoteBranch });
       throw new BeachballError(`Target branch "${branch}" does not exist locally, and fetching is disabled`, {
         alreadyLogged: true,
       });
-    }
-
-    if (!remote) {
-      // If the remote isn't specified, even if fetching is allowed, it will be unclear what to
-      // compare against, so throw an error.
-      throw new BeachballError(
-        `Target branch "${branch}" doesn't exist locally, and a remote name wasn't specified and couldn't be inferred. ` +
-          'Please set "repository" in your root package.json or include a remote in the beachball "branch" setting.'
-      );
     }
   }
 
@@ -56,6 +45,7 @@ export function ensureSharedHistory(
       branch: remoteBranch,
       cwd,
       verbose,
+      gitToken,
       // Only use "depth" if the repo is already shallow, since fetching a normal repo with --depth
       // will convert it to shallow (which is likely not desired and could be confusing)
       depth: depth && isShallowRepository(cwd) ? depth : undefined,
@@ -74,14 +64,14 @@ export function ensureSharedHistory(
     if (isShallowRepository(cwd)) {
       if (!fetch) {
         // Fetching is disabled, so the lack of history can't be fixed
-        logError('shallow-clone', branch, remote, remoteBranch);
+        logError({ error: 'shallow-clone', branch, remote, remoteBranch });
         throw new BeachballError(`Inadequate history available to connect HEAD to target branch "${branch}"`, {
           alreadyLogged: true,
         });
       }
 
       // Try fetching more history
-      isConnected = deepenHistory({ remote, remoteBranch, branch, depth, cwd, verbose });
+      isConnected = deepenHistory({ remote, remoteBranch, branch, depth, cwd, verbose, gitToken });
     } else {
       // Repo isn't shallow, so potentially we just need to add a ref to be connected
     }
@@ -97,32 +87,39 @@ export function ensureSharedHistory(
  * Returns true if a common commit can be found after fetching more history.
  * Throws if there's any issue
  */
-function deepenHistory(params: {
-  remote: string;
-  remoteBranch: string;
-  branch: string;
-  depth: number | undefined;
-  cwd: string;
-  verbose?: boolean;
-}): boolean {
-  const { remote, remoteBranch, branch, cwd, verbose } = params;
+function deepenHistory(
+  params: RemoteBranch &
+    Pick<BeachballOptions, 'branch'> &
+    Pick<GitFetchParams, 'cwd' | 'depth' | 'gitToken' | 'verbose'>
+): boolean {
+  const { remote, remoteBranch, branch, cwd, verbose, gitToken } = params;
   const depth = params.depth || 100;
 
   console.log(`This is a shallow clone. Deepening to check for changes...`);
 
   // git fetch --deepen only deepens the histories of the refs explicitly listed in the
   // refspec args, not other local refs. To find the common ancestor, both the target branch
-  // and HEAD (when on a different branch) need enough history to reach it. We pass both
-  // refspecs to a single git invocation so one --deepen / --unshallow covers both refs in one
-  // network round-trip.
+  // and HEAD (when on a different branch or detached) need enough history to reach it. We pass
+  // both refspecs to a single git invocation so one --deepen / --unshallow covers both refs in
+  // one network round-trip. (For detached head, include its commit ID directly.)
   const headBranch = getHeadBranch(cwd);
   const branchesToFetch = headBranch && headBranch !== remoteBranch ? [remoteBranch, headBranch] : [remoteBranch];
+  const currentHash = getCurrentHash({ cwd });
+  const additionalRefspecs = headBranch || !currentHash ? undefined : [currentHash];
 
   // Iteratively deepen the history
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     console.log(`Deepening by ${depth} more commits (attempt ${attempt}/${maxAttempts})...`);
-    const result = gitFetch({ remote, branch: branchesToFetch, deepen: depth, cwd, verbose });
+    const result = gitFetch({
+      remote,
+      branch: branchesToFetch,
+      additionalRefspecs,
+      deepen: depth,
+      cwd,
+      verbose,
+      gitToken,
+    });
     if (!result.success) {
       throw new BeachballError(`Failed to fetch more history (see above for details)`);
     }
@@ -138,7 +135,15 @@ function deepenHistory(params: {
 
   // No common commit was found and the repo is still shallow, so fully unshallow it
   console.log(`Still didn't find a common commit after deepening by ${depth * maxAttempts}. Unshallowing...`);
-  const result = gitFetch({ remote, branch: branchesToFetch, unshallow: true, cwd, verbose });
+  const result = gitFetch({
+    remote,
+    branch: branchesToFetch,
+    additionalRefspecs,
+    unshallow: true,
+    cwd,
+    verbose,
+    gitToken,
+  });
   if (!result.success) {
     throw new BeachballError(`Failed to unshallow repo (see above for details)`);
   }
@@ -146,18 +151,19 @@ function deepenHistory(params: {
   return hasCommonCommit(branch, cwd);
 }
 
-function logError(
-  error: 'missing-branch' | 'shallow-clone',
-  branch: string,
-  remote: string,
-  remoteBranch: string
-): void {
+function logError(params: {
+  error: 'missing-branch' | 'shallow-clone';
+  branch: string;
+  remote: string;
+  remoteBranch: string;
+}): void {
+  const { error, branch, remote, remoteBranch } = params;
   let mainError: string;
   let mitigationSteps: BulletList = [];
 
   switch (error) {
     case 'missing-branch':
-      // Due to checks in the calling method, "remote" should be non-empty here
+      // The config-reading logic ensures "remote" is non-empty here
       mainError = `Target branch "${branch}" does not exist locally, and fetching is disabled.`;
       mitigationSteps = [
         `Fetch the branch manually:\n  git remote set-branches --add ${remote} ${remoteBranch} && git fetch ${remote}`,
@@ -191,15 +197,10 @@ ${bulletedList(mitigationSteps)}
 `);
 }
 
-function hasBranchRef(branch: string, cwd: string): boolean {
-  return git(['rev-parse', '--verify', branch], { cwd }).success;
-}
-
 /** Returns the current branch name, or undefined if in detached HEAD state */
 function getHeadBranch(cwd: string): string | undefined {
-  const result = git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd });
-  const branch = result.stdout.trim();
-  return result.success && branch !== 'HEAD' ? branch : undefined;
+  const branch = getBranchName({ cwd });
+  return branch && branch !== 'HEAD' ? branch : undefined;
 }
 
 function isShallowRepository(cwd: string): boolean {

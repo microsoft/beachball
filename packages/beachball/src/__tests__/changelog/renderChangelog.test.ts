@@ -1,13 +1,13 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import {
-  type MarkdownChangelogRenderOptions,
-  renderChangelog,
-  markerComment,
   _trimPreviousLog,
+  type MarkdownChangelogRenderOptions,
+  markerComment,
+  renderChangelog,
   trimmedVersionsNote,
 } from '../../changelog/renderChangelog';
-import type { ChangelogEntry, PackageChangelog, ChangelogJson } from '../../types/ChangeLog';
+import type { ChangelogEntry, ChangelogJson, PackageChangelog } from '../../types/ChangeLog';
 
 /** Make a changelog string with a header and basic content for each version */
 function changelogFromVersions(versions: string[]): string {
@@ -130,6 +130,19 @@ describe('renderChangelog', () => {
     expect(result).toContain('Compare changes');
     expect(result).toContain('PR #123');
     expect(result).toMatchSnapshot();
+  });
+
+  it.each<[string, string | undefined]>([
+    ['undefined', undefined],
+    ['empty string', ''],
+    ['"email not defined"', 'email not defined'],
+    ['"beachball"', 'beachball'],
+  ])('omits author when value is %s', async (_, author) => {
+    const options = getOptions();
+    options.newVersionChangelog.comments.minor![0].author = author;
+
+    const result = (await renderChangelog(options)).split('\n');
+    expect(result).toContain('- Awesome change');
   });
 
   it('uses full custom renderer', async () => {

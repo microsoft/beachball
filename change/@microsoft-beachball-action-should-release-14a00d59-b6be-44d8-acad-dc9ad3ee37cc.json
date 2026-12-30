@@ -1,0 +1,5 @@
+{
+  "packageName": "@microsoft/beachball-action-should-release",
+  "type": "patch",
+  "comment": "Update bundled dependencies."
+}

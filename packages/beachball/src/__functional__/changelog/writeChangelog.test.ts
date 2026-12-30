@@ -1,29 +1,29 @@
-import { describe, expect, it, beforeAll, afterAll, afterEach } from '@jest/globals';
-import fs from 'fs';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
+import { initMockLogs, writeJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
 import semver from 'semver';
-import { generateChangeFiles, getChange, fakeEmail as author } from '../../__fixtures__/changeFiles';
+import { fakeEmail as author, generateChangeFiles, getChange } from '../../__fixtures__/changeFiles';
 import {
+  fakeCommit as commit,
   readChangelogJson,
   readChangelogMd,
-  fakeCommit as commit,
   trimChangelogMd,
 } from '../../__fixtures__/changelog';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { defaultRemoteBranchName } from '../../__fixtures__/gitDefaults';
+import type { Repository } from '../../__fixtures__/repository';
 import { RepositoryFactory } from '../../__fixtures__/repositoryFactory';
+import { calculatePackageTags } from '../../bump/calculatePackageTags';
+import { getMaxChangeType } from '../../changefile/changeTypes';
+import { readChangeFiles } from '../../changefile/readChangeFiles';
+import { trimmedVersionsNote } from '../../changelog/renderChangelog';
 import { writeChangelog } from '../../changelog/writeChangelog';
 import { getPackageInfos } from '../../monorepo/getPackageInfos';
-import { readChangeFiles } from '../../changefile/readChangeFiles';
-import type { BeachballOptions, RepoOptions } from '../../types/BeachballOptions';
-import type { Repository } from '../../__fixtures__/repository';
-import type { BumpInfo } from '../../types/BumpInfo';
-import { getMaxChangeType } from '../../changefile/changeTypes';
-import { getChangePath } from '../../paths';
-import { trimmedVersionsNote } from '../../changelog/renderChangelog';
-import { getParsedOptions } from '../../options/getOptions';
-import { defaultRemoteBranchName } from '../../__fixtures__/gitDefaults';
-import type { PackageInfos } from '../../types/PackageInfo';
-import { writeJson } from '../../object/writeJson';
 import { getScopedPackages } from '../../monorepo/getScopedPackages';
+import { getOptions } from '../../options/getOptions';
+import { getChangePath } from '../../paths';
+import type { BeachballOptions, RepoOptions } from '../../types/BeachballOptions';
+import type { BumpInfo } from '../../types/BumpInfo';
+import type { PackageInfos } from '../../types/PackageInfo';
 
 describe('writeChangelog', () => {
   let repositoryFactory: RepositoryFactory;
@@ -34,12 +34,15 @@ describe('writeChangelog', () => {
 
   initMockLogs();
 
-  function getOptionsAndPackages(repoOptions?: Partial<RepoOptions>, cwd?: string) {
-    const parsedOptions = getParsedOptions({
+  /**
+   * Note: `generateChangelog` defaults to `true` here
+   */
+  async function getOptionsAndPackages(repoOptions?: Partial<RepoOptions>, cwd?: string) {
+    const parsedOptions = await getOptions({
       cwd: cwd || repo?.rootPath || '',
       argv: [],
       env: {},
-      testRepoOptions: { branch: defaultRemoteBranchName, ...repoOptions },
+      testRepoOptions: { branch: defaultRemoteBranchName, generateChangelog: true, ...repoOptions },
     });
     const packageInfos = getPackageInfos(parsedOptions);
     return { packageInfos, options: parsedOptions.options, parsedOptions };
@@ -83,7 +86,16 @@ describe('writeChangelog', () => {
       writeJson(packageJsonPath, packageJson);
     }
 
-    await writeChangelog({ dependentChangedBy, calculatedChangeTypes, changeFileChangeInfos, packageInfos }, options);
+    const modifiedPackages = new Set(Object.keys(calculatedChangeTypes));
+    const scopedPackages = getScopedPackages(options, packageInfos);
+    const packageTags = calculatePackageTags(
+      { packageInfos, calculatedChangeTypes, modifiedPackages, scopedPackages },
+      options
+    );
+    await writeChangelog(
+      { dependentChangedBy, calculatedChangeTypes, changeFileChangeInfos, packageInfos, packageTags },
+      options
+    );
   }
 
   beforeAll(() => {
@@ -108,7 +120,7 @@ describe('writeChangelog', () => {
 
   it('does not write changelogs if there are no changes', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     await writeChangelogWrapper({ options, packageInfos });
 
@@ -118,7 +130,7 @@ describe('writeChangelog', () => {
 
   it('generates basic changelog', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     generateChangeFiles([getChange('foo', 'old minor comment')], options);
     generateChangeFiles([getChange('foo', 'patch comment', 'patch')], options);
@@ -165,7 +177,7 @@ describe('writeChangelog', () => {
   it('generates changelog with custom changeDir', async () => {
     repo = sharedSingleRepo;
     const changeDir = 'myChangeDir';
-    const { options, packageInfos } = getOptionsAndPackages({ changeDir });
+    const { options, packageInfos } = await getOptionsAndPackages({ changeDir });
 
     generateChangeFiles([{ packageName: 'foo', comment: 'comment 1' }], options);
     // make sure the setup worked as expected
@@ -179,7 +191,7 @@ describe('writeChangelog', () => {
 
   it('generates changelogs with dependent changes in monorepo', async () => {
     repo = sharedMonoRepo;
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     generateChangeFiles([{ packageName: 'foo', comment: 'foo comment' }], options);
     generateChangeFiles([{ packageName: 'baz', comment: 'baz comment' }], options);
@@ -219,7 +231,7 @@ describe('writeChangelog', () => {
       comments: {
         minor: [
           { package: 'foo', comment: 'foo comment', author, commit },
-          { package: 'foo', comment: 'Bump bar to v1.3.5', author: 'beachball', commit },
+          { package: 'foo', comment: 'Bump bar to v1.3.5', author: 'beachball' },
         ],
       },
     });
@@ -228,7 +240,7 @@ describe('writeChangelog', () => {
     expect(barJson).toEqual({ name: 'bar', entries: [expect.anything()] });
     expect(barJson!.entries[0]).toEqual({
       comments: {
-        patch: [{ package: 'bar', comment: 'Bump baz to v1.4.0', author: 'beachball', commit }],
+        patch: [{ package: 'bar', comment: 'Bump baz to v1.4.0', author: 'beachball' }],
       },
       date: '(date)',
       tag: 'bar_v1.3.5',
@@ -249,7 +261,7 @@ describe('writeChangelog', () => {
 
   it('generates changelog in monorepo with grouped change files (groupChanges)', async () => {
     repo = sharedMonoRepo;
-    const { options, packageInfos } = getOptionsAndPackages({ groupChanges: true });
+    const { options, packageInfos } = await getOptionsAndPackages({ groupChanges: true });
 
     // these will be in one change file
     generateChangeFiles([getChange('foo', 'comment 2'), getChange('bar', 'bar comment')], options);
@@ -286,7 +298,7 @@ describe('writeChangelog', () => {
 
   it('generates grouped changelog in monorepo', async () => {
     repo = sharedMonoRepo;
-    const { options, packageInfos } = getOptionsAndPackages({
+    const { options, packageInfos } = await getOptionsAndPackages({
       changelog: {
         groups: [
           {
@@ -358,7 +370,7 @@ describe('writeChangelog', () => {
 
   it('generates grouped changelog when path overlaps with regular changelog', async () => {
     repo = sharedMonoRepo;
-    const { options, packageInfos } = getOptionsAndPackages({
+    const { options, packageInfos } = await getOptionsAndPackages({
       changelog: {
         groups: [
           {
@@ -386,7 +398,7 @@ describe('writeChangelog', () => {
 
   it('does not write grouped changelog if group would only have dependent bumps', async () => {
     repo = sharedMonoRepo;
-    const { options, packageInfos } = getOptionsAndPackages({
+    const { options, packageInfos } = await getOptionsAndPackages({
       changelog: {
         groups: [{ mainPackageName: 'foo', changelogPath: '.', include: ['packages/foo', 'packages/baz'] }],
       },
@@ -406,7 +418,7 @@ describe('writeChangelog', () => {
 
   it('does not write grouped changelog overlapping regular changelog if it would contain only dependent bumps', async () => {
     repo = sharedMonoRepo;
-    const { options, packageInfos } = getOptionsAndPackages({
+    const { options, packageInfos } = await getOptionsAndPackages({
       changelog: {
         groups: [
           // The grouped changelog overlaps with the changelog for packages/foo.
@@ -427,7 +439,7 @@ describe('writeChangelog', () => {
 
   it('includes pre* changes', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     generateChangeFiles(
       [
@@ -450,7 +462,7 @@ describe('writeChangelog', () => {
 
   it('includes pre* changes', async () => {
     repo = repositoryFactory.cloneRepository();
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     generateChangeFiles(
       [
@@ -471,7 +483,7 @@ describe('writeChangelog', () => {
 
   it('writes only CHANGELOG.md if generateChangelog is "md"', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages({ generateChangelog: 'md' });
+    const { options, packageInfos } = await getOptionsAndPackages({ generateChangelog: 'md' });
 
     generateChangeFiles(['foo'], options);
 
@@ -486,7 +498,7 @@ describe('writeChangelog', () => {
 
   it('writes only CHANGELOG.json if generateChangelog is "json"', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages({ generateChangelog: 'json' });
+    const { options, packageInfos } = await getOptionsAndPackages({ generateChangelog: 'json' });
 
     generateChangeFiles(['foo'], options);
 
@@ -501,11 +513,32 @@ describe('writeChangelog', () => {
     expect(changelogJson!.entries[0].comments.minor).toEqual([expect.objectContaining({ comment: 'foo comment' })]);
   });
 
+  it('omits tag from grouped CHANGELOG.json when gitTags is disabled', async () => {
+    repo = sharedMonoRepo;
+    const { options, packageInfos } = await getOptionsAndPackages({
+      generateChangelog: 'json',
+      gitTags: false,
+      changelog: {
+        groups: [{ mainPackageName: 'foo', changelogPath: '.', include: ['packages/*'] }],
+      },
+    });
+
+    generateChangeFiles([getChange('foo', 'foo comment')], options);
+
+    await writeChangelogWrapper({ options, packageInfos });
+
+    // Grouped CHANGELOG.json is written without a tag
+    const groupedJson = readChangelogJson(repo.rootPath);
+    expect(groupedJson).toEqual({ name: 'foo', entries: [expect.anything()] });
+    expect(groupedJson!.entries[0].version).toBe('1.1.0');
+    expect(groupedJson!.entries[0].tag).toBeUndefined();
+  });
+
   it('appends to existing changelog', async () => {
     // Most of the previous content tests are handled by renderChangelog, but writeChangelog is
     // responsible for reading that content and passing it in.
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     // Write some changes and generate changelogs
     generateChangeFiles(['foo'], options);
@@ -536,7 +569,7 @@ describe('writeChangelog', () => {
 
   it('appends to existing changelog when migrating from uniqueFilenames=false to true', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages();
+    const { options, packageInfos } = await getOptionsAndPackages();
 
     // Write some changes and generate changelogs
     generateChangeFiles(['foo'], options);
@@ -574,7 +607,7 @@ describe('writeChangelog', () => {
 
   it('trims previous changelog entries over maxVersions', async () => {
     repo = sharedSingleRepo;
-    const { options, packageInfos } = getOptionsAndPackages({ changelog: { maxVersions: 2 } });
+    const { options, packageInfos } = await getOptionsAndPackages({ changelog: { maxVersions: 2 } });
 
     // Bump and write three times
     for (let i = 1; i <= 3; i++) {

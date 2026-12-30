@@ -1,5 +1,6 @@
 /**
  * Custom error class for expected/handled beachball errors.
+ * Only the message is logged on exit, not the stack.
  *
  * When `alreadyLogged` is true, it means the detailed error information has
  * already been printed to stderr before the error was thrown. The top-level
@@ -7,10 +8,10 @@
  */
 export class BeachballError extends Error {
   /** If true, detailed error info was already logged via console.error before throwing. */
-  readonly alreadyLogged: boolean;
+  public readonly alreadyLogged: boolean;
 
-  constructor(message: string, options?: { alreadyLogged?: boolean }) {
-    super(message);
+  public constructor(message: string, options?: { alreadyLogged?: boolean } & ErrorOptions) {
+    super(message, options);
     this.name = 'BeachballError';
     this.alreadyLogged = !!options?.alreadyLogged;
   }

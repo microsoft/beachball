@@ -1,9 +1,9 @@
-import type { VersionGroupOptions } from '../types/BeachballOptions';
-import path from 'path';
-import type { PackageInfos, PackageGroups } from '../types/PackageInfo';
-import { isPathIncluded } from './isPathIncluded';
+import path from 'node:path';
 import { bulletedList } from '../logging/bulletedList';
 import { BeachballError } from '../types/BeachballError';
+import type { VersionGroupOptions } from '../types/BeachballOptions';
+import type { PackageGroups, PackageInfos } from '../types/PackageInfo';
+import { isPathIncluded } from './isPathIncluded';
 
 export function getPackageGroups(
   packageInfos: PackageInfos,
@@ -25,7 +25,9 @@ export function getPackageGroups(
     const packagePath = path.dirname(info.packageJsonPath);
     const relativePath = path.relative(root, packagePath);
 
-    const groupsForPkg = groups.filter(group => isPathIncluded(relativePath, group.include, group.exclude));
+    const groupsForPkg = groups.filter(group =>
+      isPathIncluded({ relativePath, include: group.include, exclude: group.exclude })
+    );
     if (groupsForPkg.length > 1) {
       // Keep going after this error to ensure we report all errors
       errorPackages[pkgName] = groupsForPkg;

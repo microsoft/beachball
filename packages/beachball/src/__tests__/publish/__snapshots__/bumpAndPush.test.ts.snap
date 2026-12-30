@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
-exports[`bumpAndPush retries on fetch failure then succeeds 2`] = `
+exports[`bumpAndPush (unit) retries on fetch failure then succeeds 2`] = `
 "[log] --------------------------------------------------------------------------------
 [log] Bumping versions and pushing to git (attempt 1/5)
 [log] Reverting
@@ -19,33 +19,38 @@ exports[`bumpAndPush retries on fetch failure then succeeds 2`] = `
 Merging with origin/master...
 [log] Running: git merge -X theirs origin/master
 [log]
-[log] git merge -X theirs origin/master completed successfully
+[log] Command completed: git merge -X theirs origin/master
 [log]
 Bumping versions locally (and writing changelogs if requested)
 [log]
 Merging publish_12345 into origin/master...
 [log] Running: git add .
 [log]
-[log] git add . completed successfully
+[log] Command completed: git add .
 [log] Running: git commit -m apply package updates
 [log]
-[log] git commit -m apply package updates completed successfully
+[log] Command completed: git commit -m apply package updates
 [log] Running: git checkout origin/master
 [log]
-[log] git checkout origin/master completed successfully
+[log] Command completed: git checkout origin/master
 [log] Running: git merge -X ours publish_12345
 [log]
-[log] git merge -X ours publish_12345 completed successfully
+[log] Command completed: git merge -X ours publish_12345
 [log]
 Creating git tags for new versions...
 [log]
 Pushing to origin/master...
-[log] Running: git push --no-verify --follow-tags --verbose origin HEAD:master
+[log] Running: git push --no-verify --no-follow-tags origin HEAD:master
 [log]
-[log] git push --no-verify --follow-tags --verbose origin HEAD:master completed successfully"
+[log] Command completed: git push --no-verify --no-follow-tags origin HEAD:master
+[log]
+Pushing all created git tags to origin with --follow-tags (attempt 1/5)...
+[log] Running: git push --no-verify --follow-tags origin refs/tags/foo_v1.1.0:refs/tags/foo_v1.1.0
+[log]
+[log] Command completed: git push --no-verify --follow-tags origin refs/tags/foo_v1.1.0:refs/tags/foo_v1.1.0"
 `;
 
-exports[`bumpAndPush succeeds on first attempt 1`] = `
+exports[`bumpAndPush (unit) succeeds on first attempt 1`] = `
 "[log] --------------------------------------------------------------------------------
 [log] Bumping versions and pushing to git (attempt 1/5)
 [log] Reverting
@@ -56,33 +61,38 @@ exports[`bumpAndPush succeeds on first attempt 1`] = `
 Merging with origin/master...
 [log] Running: git merge -X theirs origin/master
 [log]
-[log] git merge -X theirs origin/master completed successfully
+[log] Command completed: git merge -X theirs origin/master
 [log]
 Bumping versions locally (and writing changelogs if requested)
 [log]
 Merging publish_12345 into origin/master...
 [log] Running: git add .
 [log]
-[log] git add . completed successfully
+[log] Command completed: git add .
 [log] Running: git commit -m apply package updates
 [log]
-[log] git commit -m apply package updates completed successfully
+[log] Command completed: git commit -m apply package updates
 [log] Running: git checkout origin/master
 [log]
-[log] git checkout origin/master completed successfully
+[log] Command completed: git checkout origin/master
 [log] Running: git merge -X ours publish_12345
 [log]
-[log] git merge -X ours publish_12345 completed successfully
+[log] Command completed: git merge -X ours publish_12345
 [log]
 Creating git tags for new versions...
 [log]
 Pushing to origin/master...
-[log] Running: git push --no-verify --follow-tags --verbose origin HEAD:master
+[log] Running: git push --no-verify --no-follow-tags origin HEAD:master
 [log]
-[log] git push --no-verify --follow-tags --verbose origin HEAD:master completed successfully"
+[log] Command completed: git push --no-verify --no-follow-tags origin HEAD:master
+[log]
+Pushing all created git tags to origin with --follow-tags (attempt 1/5)...
+[log] Running: git push --no-verify --follow-tags origin refs/tags/foo_v1.1.0:refs/tags/foo_v1.1.0
+[log]
+[log] Command completed: git push --no-verify --follow-tags origin refs/tags/foo_v1.1.0:refs/tags/foo_v1.1.0"
 `;
 
-exports[`bumpAndPush throws and calls displayManualRecovery after all retries exhausted 1`] = `
+exports[`bumpAndPush (unit) throws and calls displayManualRecovery after all retries exhausted 1`] = `
 "[log] --------------------------------------------------------------------------------
 [log] Bumping versions and pushing to git (attempt 1/3)
 [log] Reverting

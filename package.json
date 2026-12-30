@@ -8,71 +8,66 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=22.18.0"
+    "node": "^22.23.4 || >=24.11.0"
   },
   "workspaces": [
+    "actions/*",
     "packages/*",
-    "scripts"
+    "renovate",
+    "scripts",
+    "skills",
+    "yarn-plugins/*"
   ],
   "scripts": {
-    "beachball": "node ./packages/beachball/lib/cli.js",
     "build": "lage build bundle",
-    "bump": "yarn beachball bump",
-    "change": "yarn beachball change",
-    "checkchange": "yarn beachball check",
-    "docs": "echo \"Run this from the docs folder instead\" && exit 1",
-    "docs:build": "echo \"Run this from the docs folder instead\" && exit 1",
+    "bump": "beachball bump",
+    "change": "beachball change",
+    "checkchange": "beachball check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",
     "lint": "lage lint",
-    "release:canary": "yarn beachball canary -y",
-    "release:docs": "echo \"Run this from the docs folder instead\" && exit 1",
+    "beachball:release": "beachball -c beachball.release.mts --verbose",
     "syncpack:check": "syncpack lint",
     "syncpack:update": "syncpack fix",
     "test": "lage test",
     "update-snapshots": "lage update-snapshots"
   },
-  "lint-staged": {
-    "*": [
-      "prettier --write"
-    ]
-  },
   "devDependencies": {
-    "@eslint/compat": "^2.0.0",
-    "@eslint/js": "^9.0.0",
+    "@babel/core": "^7.26.0",
+    "@babel/plugin-transform-modules-commonjs": "^7.26.0",
+    "@babel/preset-typescript": "^7.26.0",
+    "@eslint/js": "^10.0.0",
     "@jest/globals": "^30.0.0",
     "@types/node": "^22.0.0",
     "@types/yargs-parser": "^21.0.0",
     "@typescript-eslint/utils": "^8.52.0",
+    "babel-jest": "^30.0.0",
+    "beachball": "workspace:^",
     "depcheck": "^1.4.7",
-    "eslint": "^9.0.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint": "catalog:dev",
     "husky": "^9.0.0",
     "jest": "^30.0.0",
     "lage": "^2.15.0",
-    "lint-staged": "^16.0.0",
-    "prettier": "~3.8.3",
-    "syncpack": "^14.0.0",
-    "ts-jest": "^29.4.0",
-    "typescript": "~6.0.0",
-    "typescript-eslint": "^8.52.0"
+    "lint-staged": "^17.0.0",
+    "prettier": "~3.10.0",
+    "syncpack": "^15.0.0",
+    "ts7": "catalog:dev",
+    "typescript": "catalog:dev"
   },
   "resolutions": {
     "@types/node": "^22.0.0",
     "lodash": "^4.18.1",
-    "express/qs@6.11.0": "^6.14.2",
-    "@cypress/request/qs@6.10.4": "^6.14.2",
-    "@verdaccio/core/minimatch@7.4.6": "^7.4.9",
-    "verdaccio/minimatch@7.4.6": "^7.4.9",
-    "verdaccio-memory/minimatch@7.4.6": "^7.4.9",
-    "@verdaccio/core/ajv@8.17.1": "^8.18.0",
-    "@verdaccio/core/ajv@8.18.0": "^8.18.0"
+    "node-gyp": "ignore:",
+    "depcheck/js-yaml": "^5.0.0",
+    "@istanbuljs/load-nyc-config/js-yaml": "^5.0.0",
+    "verdaccio/express": "^4.22.1",
+    "verdaccio-audit/express": "^4.22.1",
+    "@verdaccio/middleware/express": "^4.22.1"
   },
   "rationale": {
     "resolutions": {
-      "lodash": "Unpin due to security issue",
-      "*/qs": "Unpin due to security issue"
+      "*/js-yaml": "update to get rid of bad nested dep js-yaml v3 => argparse v1 => sprintf-js (js-yaml is not needed in our usage)"
     }
   }
 }

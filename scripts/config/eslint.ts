@@ -1,19 +1,34 @@
-import globals from 'globals';
-import { includeIgnoreFile } from '@eslint/compat';
 import pluginJs from '@eslint/js';
-import eslint from 'eslint/config';
-import prettier from 'eslint-config-prettier/flat';
-import tseslint from 'typescript-eslint';
-import path from 'path';
 import deprecated from '@ms-cloudpack/eslint-plugin-deprecated';
+import prettier from 'eslint-config-prettier/flat';
+import node from 'eslint-plugin-n';
+import eslint from 'eslint/config';
+import globals from 'globals';
+import path from 'node:path';
+import tseslint from 'typescript-eslint';
+
+type ConfigWithExtendsArray = Parameters<typeof eslint.defineConfig>;
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
-export function getConfig(dirname: string, ...configs: eslint.Config[]) {
+export function getConfig(
+  rootOrOptions:
+    | string
+    | {
+        /** package root directory with tsconfig */
+        tsconfigRootDir: string;
+        /** package source files directory */
+        src: string;
+      },
+  ...configs: ConfigWithExtendsArray
+) {
+  const { tsconfigRootDir, src } =
+    typeof rootOrOptions === 'string' ? { tsconfigRootDir: rootOrOptions, src: 'src' } : rootOrOptions;
+
   return eslint.defineConfig(
     // ignores must be in separate objects to be properly respected
-    includeIgnoreFile(path.join(repoRoot, '.gitignore')),
-    includeIgnoreFile(path.join(repoRoot, '.prettierignore')),
+    eslint.includeIgnoreFile(path.join(repoRoot, '.gitignore')),
+    eslint.includeIgnoreFile(path.join(repoRoot, '.prettierignore')),
     { ignores: ['lib/**/*', 'bin/**/*', '.eslintrc.js', '*.config.*'] },
 
     pluginJs.configs.recommended,
@@ -23,21 +38,20 @@ export function getConfig(dirname: string, ...configs: eslint.Config[]) {
     {
       languageOptions: {
         globals: globals.node, // switch to nodeBuiltin if using ESM
-        parserOptions: {
-          projectService: true,
-          tsconfigRootDir: dirname,
-        },
+        parserOptions: { projectService: true, tsconfigRootDir },
       },
       linterOptions: {
         reportUnusedDisableDirectives: 'error',
       },
     },
     {
+      plugins: { n: node },
       rules: {
         '@typescript-eslint/consistent-generic-constructors': 'error',
         '@typescript-eslint/consistent-type-assertions': 'error',
         '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
         '@typescript-eslint/consistent-type-exports': 'error',
+        '@typescript-eslint/explicit-member-accessibility': ['error', { accessibility: 'explicit' }],
         '@typescript-eslint/explicit-module-boundary-types': 'error',
         '@typescript-eslint/naming-convention': [
           'error',
@@ -63,13 +77,22 @@ export function getConfig(dirname: string, ...configs: eslint.Config[]) {
           },
         ],
         '@typescript-eslint/prefer-for-of': 'error',
-        '@typescript-eslint/no-restricted-imports': [
+        'n/no-deprecated-api': 'error',
+        'n/no-exports-assign': 'error',
+        'n/no-process-exit': 'error',
+        'n/prefer-node-protocol': 'error',
+        'no-restricted-imports': [
           'error',
           {
             paths: [
               {
                 name: 'node:test',
                 message: 'You probably meant to import from "@jest/globals"',
+              },
+              {
+                name: '@jest/globals',
+                importNames: ['xdescribe', 'xit', 'xtest'],
+                message: 'Do not commit disabled tests (disable this rule if needed)',
               },
             ],
           },
@@ -91,11 +114,6 @@ export function getConfig(dirname: string, ...configs: eslint.Config[]) {
             property: 'chdir',
             message:
               'beachball should not be dependent on the actual process.cwd(). Ensure the proper cwd is passed through instead.',
-          },
-          {
-            object: 'process',
-            property: 'exit',
-            message: 'Errors should be propagated to the top level and handled there.',
           },
         ],
         'no-restricted-syntax': [
@@ -144,13 +162,13 @@ export function getConfig(dirname: string, ...configs: eslint.Config[]) {
       },
     },
     {
-      files: ['src/**/*.test.ts'],
+      files: [`${src}/**/*.test.ts`],
       rules: {
         '@typescript-eslint/no-non-null-assertion': 'off',
       },
     },
     {
-      files: ['src/__*/**/*'],
+      files: [`${src}/__*/**/*`],
       rules: {
         '@typescript-eslint/no-empty-function': 'off',
         'no-restricted-properties': [
@@ -162,24 +180,14 @@ export function getConfig(dirname: string, ...configs: eslint.Config[]) {
             ])
             .flat(),
         ],
-        // Use the ESLint version of the rule to avoid overriding the restricted imports from the base config
-        'no-restricted-imports': [
-          'error',
-          {
-            paths: [
-              {
-                name: '@jest/globals',
-                importNames: ['xdescribe', 'xit', 'xtest'],
-                message: 'Do not commit disabled tests (disable this rule if needed)',
-              },
-            ],
-          },
-        ],
       },
     },
     {
       files: ['**/*.{js,cjs,mjs}'],
       extends: [tseslint.configs.disableTypeChecked],
+      rules: {
+        '@ms-cloudpack/no-deprecated': 'off',
+      },
     },
     ...configs
   );

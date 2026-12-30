@@ -1,16 +1,16 @@
-import { describe, expect, it, afterEach, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { initMockLogs, removeTempDir } from '@microsoft/beachball-test-utilities';
 import { defaultRemoteBranchName } from '../__fixtures__/gitDefaults';
-import { initMockLogs } from '../__fixtures__/mockLogs';
+import { initNpmMock } from '../__fixtures__/mockNpm';
 import type { Repository } from '../__fixtures__/repository';
 import { RepositoryFactory } from '../__fixtures__/repositoryFactory';
 import { sync, type SyncCommandContext } from '../commands/sync';
 import { getPackageInfos } from '../monorepo/getPackageInfos';
+import { getScopedPackages } from '../monorepo/getScopedPackages';
+import { getDefaultOptions } from '../options/getDefaultOptions';
+import { getOptions } from '../options/getOptions';
 import type { packagePublish } from '../packageManager/packagePublish';
 import type { RepoOptions } from '../types/BeachballOptions';
-import { initNpmMock } from '../__fixtures__/mockNpm';
-import { getParsedOptions } from '../options/getOptions';
-import { removeTempDir } from '../__fixtures__/tmpdir';
-import { getScopedPackages } from '../monorepo/getScopedPackages';
 
 // Spawning actual npm to run commands against a fake registry is extremely slow, so mock it for
 // this test (packagePublish covers the more complete npm registry scenario).
@@ -18,7 +18,6 @@ import { getScopedPackages } from '../monorepo/getScopedPackages';
 // If an issue is found in the future that could only be caught by this test using real npm,
 // a new test file with a real registry should be created to cover that specific scenario.
 jest.mock('../packageManager/npm');
-// jest.mock('npm-registry-fetch');
 
 describe('sync command (e2e)', () => {
   const mockNpm = initNpmMock();
@@ -29,14 +28,15 @@ describe('sync command (e2e)', () => {
   let repo: Repository | undefined;
 
   const publishOptions: Parameters<typeof packagePublish>[1] = {
-    registry: 'fake',
+    ...getDefaultOptions(),
+    registry: 'https://fake',
     retries: 3,
     path: '',
     npmReadConcurrency: 2,
   };
 
-  function getOptionsAndContext(repoOptions?: Partial<RepoOptions>, extraArgv: string[] = []) {
-    const parsedOptions = getParsedOptions({
+  async function getOptionsAndContext(repoOptions?: Partial<RepoOptions>, extraArgv: string[] = []) {
+    const parsedOptions = await getOptions({
       cwd: repo!.rootPath,
       argv: ['node', 'beachball', 'sync', ...extraArgv],
       env: {},
@@ -91,7 +91,7 @@ describe('sync command (e2e)', () => {
     mockNpm.publishPackage({ name: 'barpkg', version: '3.0.0' });
 
     // sync repo to published versions
-    const { options, parsedOptions, context } = getOptionsAndContext();
+    const { options, parsedOptions, context } = await getOptionsAndContext();
     await sync(options, context);
 
     const packageInfosAfterSync = getPackageInfos(parsedOptions);
@@ -121,7 +121,7 @@ describe('sync command (e2e)', () => {
     mockNpm.publishPackage({ name: 'apkg', version: '2.0.0' }, 'beta');
     mockNpm.publishPackage({ name: 'bpkg', version: '3.0.0' });
 
-    const { options, parsedOptions, context } = getOptionsAndContext({
+    const { options, parsedOptions, context } = await getOptionsAndContext({
       tag: 'beta',
     });
     await sync(options, context);
@@ -154,7 +154,7 @@ describe('sync command (e2e)', () => {
     mockNpm.publishPackage({ name: 'epkg', version: '1.0.0-1' }, 'prerelease');
     mockNpm.publishPackage({ name: 'fpkg', version: '3.0.0' });
 
-    const { options, parsedOptions, context } = getOptionsAndContext({}, ['--tag', 'prerelease', '--force']);
+    const { options, parsedOptions, context } = await getOptionsAndContext({}, ['--tag', 'prerelease', '--force']);
     await sync(options, context);
 
     const packageInfosAfterSync = getPackageInfos(parsedOptions);

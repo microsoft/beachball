@@ -7,6 +7,8 @@ import type { ChangeFileInfo } from '../types/ChangeInfo';
 /**
  * This is the core of the `bumpInfo` dependency bumping logic - done once per change info.
  *
+ * **This function is extremely performance-sensitive in huge monorepos, so small optimizations matter.**
+ *
  * The algorithm is an iterative graph traversal algorithm (breadth first):
  * - One root entry: `change.packageName`
  * - For each parent in `dependents`:
@@ -37,8 +39,10 @@ export function updateRelatedChangeType(params: {
   const { change, bumpInfo, dependents } = params;
   const { calculatedChangeTypes, packageGroups, packageInfos } = bumpInfo;
 
-  // If dependentChangeType is none (or somehow unset), there's nothing to do.
-  const dependentChangeType = getMaxChangeType([change.dependentChangeType]);
+  // Get the user-specified dependentChangeType (rare) or use the default.
+  const dependentChangeType = change.dependentChangeType ?? (change.type === 'none' ? 'none' : 'patch');
+
+  // If dependentChangeType is none, there's nothing to do.
   if (dependentChangeType === 'none') {
     return;
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { isValidChangelogOptions } from '../../validation/isValidChangelogOptions';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import type { ChangelogGroupOptions, ChangelogOptions } from '../../types/ChangelogOptions';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
+import { isValidChangelogOptions } from '../../validation/isValidChangelogOptions';
 
 describe('isValidChangelogOptions', () => {
   const logs = initMockLogs();
@@ -12,21 +12,7 @@ describe('isValidChangelogOptions', () => {
     expect(logs.mocks.error).not.toHaveBeenCalled();
   });
 
-  it('returns true when groups are valid with masterPackageName', () => {
-    const options = {
-      groups: [
-        {
-          changelogPath: 'path/to/changelog',
-          masterPackageName: 'package-name',
-          include: ['pkg1', 'pkg2'],
-        },
-      ],
-    } as ChangelogOptions;
-    expect(isValidChangelogOptions(options)).toBe(true);
-    expect(logs.mocks.error).not.toHaveBeenCalled();
-  });
-
-  it('returns true when groups are valid with mainPackageName', () => {
+  it('returns true when groups are valid', () => {
     const options: ChangelogOptions = {
       groups: [
         {
@@ -40,6 +26,15 @@ describe('isValidChangelogOptions', () => {
     expect(logs.mocks.error).not.toHaveBeenCalled();
   });
 
+  it('returns false when groups is not an array', () => {
+    const options = { groups: { mainPackageName: 'package-name' } } as unknown as ChangelogOptions;
+    expect(isValidChangelogOptions(options)).toBe(false);
+    expect(logs.getMockLines('error')).toMatchInlineSnapshot(`
+      "ERROR: Expected "changelog.groups" configuration setting to be an array. Received:
+      { "mainPackageName": "package-name" }"
+    `);
+  });
+
   it('returns false when group is missing changelogPath', () => {
     const options = {
       groups: [
@@ -50,7 +45,10 @@ describe('isValidChangelogOptions', () => {
       ],
     } as ChangelogOptions;
     expect(isValidChangelogOptions(options)).toBe(false);
-    expect(logs.mocks.error).toHaveBeenCalled();
+    expect(logs.getMockLines('error')).toMatchInlineSnapshot(`
+      "ERROR: "changelog.groups" entries must define "changelogPath", "mainPackageName", and "include". Invalid groups:
+        • { "mainPackageName": "package-name", "include": ["pkg1"] }"
+    `);
   });
 
   it('returns false when group is missing mainPackageName and masterPackageName', () => {
@@ -91,7 +89,11 @@ describe('isValidChangelogOptions', () => {
       ],
     };
     expect(isValidChangelogOptions(options)).toBe(false);
-    expect(logs.mocks.error).toHaveBeenCalled();
+    expect(logs.getMockLines('error')).toMatchInlineSnapshot(`
+      "ERROR: "changelog.groups" entries must define "changelogPath", "mainPackageName", and "include". Invalid groups:
+        • { "changelogPath": "path/to/changelog" }
+        • { "mainPackageName": "package-name" }"
+    `);
   });
 
   it('returns false for a mix of valid and invalid groups', () => {
@@ -108,6 +110,9 @@ describe('isValidChangelogOptions', () => {
       ],
     };
     expect(isValidChangelogOptions(options)).toBe(false);
-    expect(logs.mocks.error).toHaveBeenCalled();
+    expect(logs.getMockLines('error')).toMatchInlineSnapshot(`
+      "ERROR: "changelog.groups" entries must define "changelogPath", "mainPackageName", and "include". Invalid groups:
+        • { "changelogPath": "path/to/changelog2" }"
+    `);
   });
 });

@@ -1,19 +1,20 @@
-import type { ChangeFileInfo } from '../types/ChangeInfo';
-import { getChangePath } from '../paths';
-import { stage, commit } from 'workspace-tools';
-import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import type { BeachballOptions } from '../types/BeachballOptions';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { commit, stage } from 'workspace-tools';
 import { writeJson } from '../object/writeJson';
+import { getChangePath } from '../paths';
+import type { BeachballOptions } from '../types/BeachballOptions';
+import type { ChangeFileInfo } from '../types/ChangeInfo';
 
 /**
  * Loops through the `changes` and writes out a list of change files
- * @returns List of changefile paths, mainly for testing purposes.
+ * @returns List of absolute changefile paths, mainly for testing purposes.
  */
 export function writeChangeFiles(
   changes: ChangeFileInfo[],
-  options: Pick<BeachballOptions, 'path' | 'groupChanges' | 'changeDir' | 'commit'>
+  options: Pick<BeachballOptions, 'path' | 'groupChanges' | 'changeDir' | 'commit'>,
+  commitMessage: string = 'Change files'
 ): string[] {
   const { path: cwd, groupChanges, commit: commitChangeFiles } = options;
   const changePath = getChangePath(options);
@@ -48,7 +49,7 @@ export function writeChangeFiles(
   if (commitChangeFiles) {
     // only commit change files, ignore other staged files/changes
     const commitOptions = ['--only', path.join(changePath, '*.json')];
-    commit({ message: 'Change files', cwd, options: commitOptions });
+    commit({ message: commitMessage, cwd, options: commitOptions });
   }
 
   console.log(

@@ -43,12 +43,15 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # https://github.com/actions/checkout/issues/2437
+      - name: actions/checkout issue workaround
+        run: git config --local maintenance.auto false
 
       - name: Install Node.js ${{ matrix.node }}
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          cache: yarn
           node-version: ${{ matrix.node }}
 
       # Guarantee a predictable version of npm
@@ -85,11 +88,124 @@ jobs:
 
       - name: (on test failure) Upload npm logs as artifact
         if: failure() && steps.test.outcome == 'failure'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: npm-logs-${{ matrix.os }}-node${{ matrix.node }}-npm${{ matrix.npm }}
           path: ${{ env.NPM_CACHE_DIR }}/_logs
           retention-days: 3
+
+  actions:
+    name: test actions
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          # This should match the node version from "runs: using:" in the action.yaml files
+          node-version: 24
+
+      - run: yarn --immutable
+
+      - run: yarn build --verbose
+
+      - name: Check for modified files
+        uses: ./actions/check-for-modified-files
+        with:
+          extraError: 'If action or yarn plugin dist files changed, run "yarn build" and check in the updated dist files.'
+
+      # Note: this is not actually used here to determine if a release is needed
+      - name: e2e - should-release
+        uses: ./actions/should-release
+        id: shouldRelease
+        with:
+          mode: output
+          token: ${{ github.token }}
+          batch: true
+
+      - name: e2e - should-release result
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const shouldRelease = '${{ steps.shouldRelease.outputs.shouldRelease }}';
+            if (shouldRelease !== 'yes' && shouldRelease !== 'no') {
+              core.setFailed(`should-release returned "${shouldRelease}" instead of "yes" or "no"`);
+            } else {
+              core.info(`should-release returned shouldRelease: "${shouldRelease}"`);
+            }
+
+  validate-renovate:
+    name: validate renovate
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: renovate/.nvmrc
+
+      - run: yarn --immutable
+
+      - name: Install Renovate
+        run: npm i -g renovate
+
+      - name: Check token
+        run: yarn check-token "$TOKEN"
+        working-directory: ./renovate
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check readme
+        run: yarn update-readme --check
+        working-directory: ./renovate
+
+      - run: yarn build
+        working-directory: ./renovate
+
+      - run: yarn lint
+        working-directory: ./renovate
+
+      - run: yarn test
+        working-directory: ./renovate
+
+      - name: Basic preset validation
+        run: yarn presets:basic
+        working-directory: ./renovate
+        id: validate
+
+      - name: Upload validation logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.validate.outcome != 'skipped' }}
+        with:
+          path: renovate/renovate.validate.log
+          name: renovate-validate-log
+
+      - name: Renovate dry run with all presets
+        run: yarn presets:full
+        # The preset name replacement won't work for fork PRs, and token might not have permission
+        if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork }}
+        working-directory: ./renovate
+        id: dryRun
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload dry run logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.dryRun.outcome != 'skipped' }}
+        with:
+          path: renovate/renovate.log
+          name: renovate-dry-run-log
 
   # The docs have a separate installation
   docs:
@@ -99,12 +215,11 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          cache: yarn
           node-version-file: .nvmrc
 
       - run: yarn --immutable

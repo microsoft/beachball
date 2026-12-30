@@ -1,25 +1,25 @@
 import { afterAll, afterEach, beforeAll, jest } from '@jest/globals';
-import fs from 'fs';
-// import fetch from 'npm-registry-fetch';
-import path from 'path';
+import { readJson } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
+import path from 'node:path';
 import semver from 'semver';
-import { npm, type NpmResult } from '../packageManager/npm';
+import type { NpmShowJsonError } from '../packageManager/getNpmPackageInfo';
+import { npm } from '../packageManager/npm';
+import type { SpawnOptions, SpawnResult } from '../spawn';
 import type { PackageJson } from '../types/PackageInfo';
-import type { PackageManagerOptions } from '../packageManager/packageManager';
-import { readJson } from '../object/readJson';
-import {
-  _npmShowProperties,
-  type NpmPackageVersionsData,
-  type NpmRegistryFetchJson,
-} from '../packageManager/getNpmPackageInfo';
+import { mockSpawnSuccess, MockSubprocessError } from './mockSpawnResult';
+
+interface MockNpmPackageData {
+  name: string;
+  versions: Record<string, PackageJson>;
+  'dist-tags': Record<string, string>;
+}
 
 /** Mapping from package name to registry data */
-type MockNpmRegistry = Record<string, NpmRegistryFetchJson>;
+type MockNpmRegistry = Record<string, MockNpmPackageData>;
 
 /** Mapping from package name to partial registry data (easier to specify in tests) */
-type PartialRegistryData = Record<string, Partial<NpmPackageVersionsData>>;
-
-export type MockNpmResult = Pick<NpmResult, 'stdout' | 'stderr' | 'all' | 'success' | 'failed'>;
+type PartialRegistryData = Record<string, Partial<{ versions: string[]; 'dist-tags': Record<string, string> }>>;
 
 /**
  * Mock implementation of an npm command.
@@ -30,18 +30,16 @@ export type MockNpmResult = Pick<NpmResult, 'stdout' | 'stderr' | 'all' | 'succe
 export type MockNpmCommand = (
   registryData: MockNpmRegistry,
   args: string[],
-  opts: PackageManagerOptions
-) => Promise<MockNpmResult>;
+  opts: SpawnOptions & { cwd: string }
+) => Promise<SpawnResult>;
 
 export type NpmMock = {
   /**
    * Mocked `npm()` function.
    */
   mock: jest.MockedFunction<typeof npm>;
-  // /**
-  //  * Mocked `fetch.json()` function.
-  //  */
-  // mockFetchJson: jest.MockedFunction<typeof fetch.json>;
+  /** Mocked global `fetch()` function. */
+  mockFetch: jest.MockedFunction<typeof fetch>;
   /**
    * Publish this package version to the mock registry (without needing to read from the filesystem
    * or properly structure the data for `setRegistryData`). This will throw on error.
@@ -62,28 +60,15 @@ export type NpmMock = {
   /**
    * Get the mock-published versions and tags for a package.
    */
-  getPublishedVersions: (packageName: string) => NpmPackageVersionsData | undefined;
+  getPublishedVersions: (
+    packageName: string
+  ) => { versions: string[]; 'dist-tags': Record<string, string> } | undefined;
   /**
    * Get the mock-published manifest for a package.
    * @param versionOrTag Specific version or tag (defaults to `latest`)
    */
   getPublishedPackage: (packageName: string, versionOrTag?: string) => PackageJson | undefined;
 };
-
-// /** This sort of follows the non-exported errors from `npm-registry-fetch` */
-// class MockRegistryFetchError extends Error {
-//   statusCode: number;
-//   code: string;
-//   constructor(message: string, code: number) {
-//     super(message);
-//     this.name = 'MockRegistryFetchError';
-//     this.statusCode = code;
-//     this.code = `E${code}`;
-//   }
-// }
-
-/** Generic modified date for packages (not currently used) */
-const modified = '2025-12-13T08:26:17.647Z';
 
 /**
  * Mock the `npm show` and `npm publish` commands for `npm()` calls.
@@ -102,18 +87,11 @@ export function initNpmMock(): NpmMock {
       "npm() is not currently mocked. You must call jest.mock('<relativePathTo>/packageManager/npm') at the top of your test."
     );
   }
-  const fetchMock = { json: jest.fn() };
-  // const fetchMock = fetch as jest.MockedFunction<typeof fetch>;
-  // if (!fetchMock.mock) {
-  //   throw new Error(
-  //     "npm-registry-fetch is not currently mocked. You must call jest.mock('npm-registry-fetch') at the top of your test."
-  //   );
-  // }
+  const fetchMock = jest.spyOn(globalThis, 'fetch') as jest.MockedFunction<typeof fetch>;
 
   const defaultMocks: Record<string, MockNpmCommand> = {
     publish: _mockNpmPublish,
     pack: _mockNpmPack,
-    // TODO remove show after https://github.com/microsoft/beachball/issues/1143
     show: _mockNpmShow,
   };
   let overrideMocks: Record<string, MockNpmCommand> = {};
@@ -125,36 +103,47 @@ export function initNpmMock(): NpmMock {
       if (!func) {
         throw new Error(`Command not supported by mock npm: ${command}`);
       }
-      return (await func(registryData, args, opts)) as NpmResult;
+      return await func(registryData, args, opts);
     });
 
-    // const fetchJson = (url: string): Promise<NpmRegistryFetchJson> => {
-    //   const packageName = decodeURIComponent(url).replace(/^\//, '');
-    //   const pkgData = registryData[packageName];
-    //   if (!pkgData) {
-    //     throw new MockRegistryFetchError(`404 Not Found - GET ${url}`, 404);
-    //   }
-    //   return Promise.resolve(pkgData);
-    // };
-    // // We skipped the fetch.json.stream property since it's not used
-    // fetchMock.json.mockImplementation(fetchJson as unknown as typeof fetch.json);
+    fetchMock.mockImplementation(input => {
+      const url = new URL(input instanceof URL ? input : typeof input === 'string' ? input : input.url);
+
+      for (const [packageName, packageData] of Object.entries(registryData)) {
+        // Check if this package from the registry data matches the requested package
+        const versionOrTag = decodeURIComponent(url.pathname.split(`/${encodeURIComponent(packageName)}/`)[1] || '');
+        if (!versionOrTag) {
+          continue;
+        }
+        const version = packageData['dist-tags'][versionOrTag] || versionOrTag;
+        const manifest = packageData.versions[version];
+        return Promise.resolve(
+          new Response(manifest ? JSON.stringify(manifest) : undefined, {
+            status: manifest ? 200 : 404,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+
+      return Promise.resolve(new Response(undefined, { status: 404 }));
+    });
   });
 
   afterEach(() => {
     registryData = {};
     overrideMocks = {};
     npmMock.mockClear();
-    fetchMock.json.mockClear();
+    fetchMock.mockClear();
   });
 
   afterAll(() => {
     npmMock.mockRestore();
-    fetchMock.json.mockRestore();
+    fetchMock.mockRestore();
   });
 
   return {
     mock: npmMock,
-    // mockFetchJson: fetchMock.json,
+    mockFetch: fetchMock,
     publishPackage: (packageJson, tag = 'latest') => {
       mockPublishPackage(registryData, packageJson, tag);
     },
@@ -202,7 +191,6 @@ export function _makeRegistryData(data: PartialRegistryData): MockNpmRegistry {
 
     registry[name] = {
       name,
-      modified,
       // Fill in basic package.json data for each version
       versions: Object.fromEntries(versions.map(version => [version, { name, version }])),
       'dist-tags': distTags,
@@ -212,7 +200,6 @@ export function _makeRegistryData(data: PartialRegistryData): MockNpmRegistry {
   return registry;
 }
 
-// TODO remove show after https://github.com/microsoft/beachball/issues/1143
 /** (exported for testing) Mock npm show based on the registry data */
 // eslint-disable-next-line @typescript-eslint/require-await -- required by signature
 export const _mockNpmShow: MockNpmCommand = async (registryData, args) => {
@@ -220,7 +207,7 @@ export const _mockNpmShow: MockNpmCommand = async (registryData, args) => {
   // as the last argument except for the properties to show.
   let packageSpec = '';
   for (let i = args.length - 1; i >= 0; i--) {
-    if (!_npmShowProperties.includes(args[i])) {
+    if (!['name', 'version'].includes(args[i])) {
       packageSpec = args[i];
       break;
     }
@@ -233,8 +220,7 @@ export const _mockNpmShow: MockNpmCommand = async (registryData, args) => {
   const pkgData = registryData[name];
 
   if (!pkgData) {
-    const stderr = `[fake] code E404 - ${name} - not found`;
-    return { stdout: '', stderr, all: stderr, success: false, failed: true };
+    return mockNpmShowError(name, version);
   }
 
   let finalVersion: string | undefined;
@@ -251,10 +237,7 @@ export const _mockNpmShow: MockNpmCommand = async (registryData, args) => {
 
   const versionData = finalVersion ? pkgData.versions[finalVersion] : undefined;
   if (!versionData) {
-    // Some versions for this package exist, but the specified version or tag doesn't
-    // (note that "E404" matches the actual npm output, but the rest of the message is different)
-    const stderr = `[fake] code E404 - ${name}@${version} - not found`;
-    return { stdout: '', stderr, all: stderr, success: false, failed: true };
+    return mockNpmShowError(name, version);
   }
 
   const stdout = JSON.stringify({
@@ -262,8 +245,28 @@ export const _mockNpmShow: MockNpmCommand = async (registryData, args) => {
     'dist-tags': pkgData['dist-tags'],
     versions: Object.keys(pkgData.versions),
   });
-  return { stdout, stderr: '', all: stdout, success: true, failed: false };
+  return mockSpawnSuccess({ output: stdout });
 };
+
+export function mockNpmShowError(
+  packageName: string,
+  version: string,
+  errorOverride?: NpmShowJsonError['error']
+): MockSubprocessError {
+  const packageSpec = `${packageName}@${version}`;
+  const stdout = JSON.stringify({
+    error: errorOverride || {
+      code: 'E404',
+      summary: `No match found for version ${version}`,
+      detail:
+        `'${packageSpec}' is not in this registry.\n\n` +
+        'Note that you can also install from a\ntarball, folder, http url, or git url.',
+    },
+  } satisfies NpmShowJsonError);
+  const result = new MockSubprocessError({ output: stdout });
+  result.stdout = stdout;
+  return result;
+}
 
 /** (exported for testing) Mock npm publish to the registry data */
 // eslint-disable-next-line @typescript-eslint/require-await -- async required by signature
@@ -280,11 +283,10 @@ export const _mockNpmPublish: MockNpmCommand = async (registryData, args, opts) 
   const tag = args.includes('--tag') ? args[args.indexOf('--tag') + 1] : 'latest';
 
   try {
-    const stdout = mockPublishPackage(registryData, packageJson, tag);
-    return { stdout, stderr: '', all: stdout, success: true, failed: false };
+    const output = mockPublishPackage(registryData, packageJson, tag);
+    return mockSpawnSuccess({ output });
   } catch (err) {
-    const stderr = (err as Error).message;
-    return { stdout: '', stderr, all: stderr, success: false, failed: true };
+    return new MockSubprocessError({ output: (err as Error).message });
   }
 };
 
@@ -297,7 +299,7 @@ function mockPublishPackage(registryData: MockNpmRegistry, packageJson: PackageJ
     throw new Error(`[fake] EPUBLISHCONFLICT ${name}@${version} already exists in registry`);
   }
 
-  registryData[name] ??= { name, modified, versions: {}, 'dist-tags': {} };
+  registryData[name] ??= { name, versions: {}, 'dist-tags': {} };
   registryData[name].versions[version] = packageJson;
   registryData[name]['dist-tags'][tag] = version;
 
@@ -329,5 +331,5 @@ export const _mockNpmPack: MockNpmCommand = async (registryData, args, opts) => 
   const packFileName = getMockNpmPackName(packageJson);
   fs.writeFileSync(path.join(opts.cwd, packFileName), 'fake package contents');
 
-  return { stdout: packFileName, stderr: '', all: packFileName, success: true, failed: false };
+  return mockSpawnSuccess({ output: packFileName });
 };

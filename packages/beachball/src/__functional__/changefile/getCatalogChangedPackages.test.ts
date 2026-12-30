@@ -1,15 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { initMockLogs } from '@microsoft/beachball-test-utilities';
 import * as workspaceTools from 'workspace-tools';
-import { catalogsToYaml, type Catalogs, getBranchChanges } from 'workspace-tools';
+import { catalogsToYaml, getBranchChanges, type Catalogs } from 'workspace-tools';
 import { defaultRemoteBranchName } from '../../__fixtures__/gitDefaults';
-import { initMockLogs } from '../../__fixtures__/mockLogs';
 import { makePackageInfos } from '../../__fixtures__/packageInfos';
 import type { Repository } from '../../__fixtures__/repository';
 import { RepositoryFactory } from '../../__fixtures__/repositoryFactory';
 import { getCatalogChangedPackages } from '../../changefile/getCatalogChangedPackages';
 import { getPackageInfos } from '../../monorepo/getPackageInfos';
 import { getScopedPackages } from '../../monorepo/getScopedPackages';
-import { getParsedOptions } from '../../options/getOptions';
+import { getOptions } from '../../options/getOptions';
 import type { PackageInfos, ScopedPackages } from '../../types/PackageInfo';
 
 jest.mock('workspace-tools', () => {
@@ -95,7 +95,6 @@ describe('getCatalogChangedPackages (mock git)', () => {
     mockFileFromRef = undefined;
     mockCatalogs = undefined;
     mockCatalogFilePathResult = undefined;
-    jest.clearAllMocks();
   });
 
   it('returns empty when no catalog file exists', () => {
@@ -233,8 +232,8 @@ describe('getCatalogChangedPackages', () => {
   /**
    * Get changed files (only committed) and options, and call `getCatalogChangedPackages`.
    */
-  function getCatalogChangedPackagesWrapper() {
-    const parsedOptions = getParsedOptions({
+  async function getCatalogChangedPackagesWrapper() {
+    const parsedOptions = await getOptions({
       cwd: repo!.rootPath,
       argv: ['node', 'beachball', 'change'],
       env: {},
@@ -276,23 +275,22 @@ describe('getCatalogChangedPackages', () => {
 
   afterEach(() => {
     repo = undefined;
-    jest.clearAllMocks();
   });
 
   afterAll(() => {
     catalogFactory.cleanUp();
   });
 
-  it('returns empty when the catalog file is unchanged', () => {
+  it('returns empty when the catalog file is unchanged', async () => {
     repo = getReusedRepoWithBranch();
     repo.commitChange('packages/alpha/src/x.ts');
 
-    expect(getCatalogChangedPackagesWrapper()).toEqual([]);
+    expect(await getCatalogChangedPackagesWrapper()).toEqual([]);
     // skipped the git step since there were no changes to the catalog file
     expect(mockWorkspaceTools.getFileFromRef).not.toHaveBeenCalled();
   });
 
-  it('returns packages referencing a changed default catalog entry', () => {
+  it('returns packages referencing a changed default catalog entry', async () => {
     repo = getReusedRepoWithBranch();
     const updated: Catalogs = {
       default: { foo: '^1.5.0', baz: '^1.0.0' },
@@ -300,7 +298,7 @@ describe('getCatalogChangedPackages', () => {
     };
     repo.commitChange('.yarnrc.yml', catalogsToYaml(updated));
 
-    expect(getCatalogChangedPackagesWrapper()).toEqual(['alpha']);
+    expect(await getCatalogChangedPackagesWrapper()).toEqual(['alpha']);
     expect(mockWorkspaceTools.getFileFromRef).toHaveBeenCalled();
   });
 });

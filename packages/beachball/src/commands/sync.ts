@@ -1,8 +1,6 @@
-import type { BeachballOptions } from '../types/BeachballOptions';
-import { getScopedPackages } from '../monorepo/getScopedPackages';
-import { getPackageInfos } from '../monorepo/getPackageInfos';
-import { listPackageVersionsByTag } from '../packageManager/listPackageVersions';
 import semver from 'semver';
+import type { BeachballOptions } from '../types/BeachballOptions';
+import { getPackageTagVersions } from '../packageManager/getPackageVersions';
 import { setDependentVersions } from '../bump/setDependentVersions';
 import { updateLockFile } from '../bump/updateLockFile';
 import { updatePackageJsons } from '../bump/updatePackageJsons';
@@ -13,23 +11,19 @@ export type SyncCommandContext = Pick<BasicCommandContext, 'originalPackageInfos
 /**
  * Sync with the latest versions on the registry.
  */
-export async function sync(options: BeachballOptions, context: SyncCommandContext): Promise<void>;
-/** @deprecated Use other signature */
-export async function sync(options: BeachballOptions): Promise<void>;
-export async function sync(options: BeachballOptions, context?: SyncCommandContext): Promise<void> {
-  // eslint-disable-next-line @ms-cloudpack/no-deprecated
-  const packageInfos = context?.originalPackageInfos ?? getPackageInfos(options.path);
-  const scopedPackages = context?.scopedPackages ?? getScopedPackages(options, packageInfos);
+export async function sync(options: BeachballOptions, context: SyncCommandContext): Promise<void> {
+  const { originalPackageInfos: packageInfos, scopedPackages } = context;
 
-  const infos = new Map(Object.entries(packageInfos).filter(([pkg, info]) => !info.private && scopedPackages.has(pkg)));
+  const infos = Object.values(packageInfos).filter(info => !info.private && scopedPackages.has(info.name));
 
-  console.log(`Getting versions from registry for ${infos.size} package(s)...`);
+  console.log(`Getting versions from registry for ${infos.length} package(s)...`);
 
-  const publishedVersions = await listPackageVersionsByTag([...infos.values()], options);
+  const publishedVersions = await getPackageTagVersions(infos, options);
 
   const modifiedPackages = new Set<string>();
 
-  for (const [pkg, info] of infos.entries()) {
+  for (const info of infos) {
+    const pkg = info.name;
     if (publishedVersions[pkg]) {
       const publishedVersion = publishedVersions[pkg];
 

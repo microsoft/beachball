@@ -1,71 +1,283 @@
-# The release pipeline to publish NPM packages to npmjs.com via ESRP ("beachball - release")
-# Based on https://github.com/microsoft/node-api-dotnet/blob/main/.ado/release.yml
+# Pipeline: "beachball - release"
+# The release pipeline to build, test, and pack NPM packages, publish them via ESRP,
+# and push the resulting changes back to git.
+#
+# References:
+# https://eng.ms/docs/coreai/devdiv/one-engineering-system-1es/1es-docs/1es-pipeline-templates/overview
+# https://eng.ms/docs/coreai/devdiv/one-engineering-system-1es/1es-docs/1es-pipeline-templates/migration/office-specific-guidance
+# https://github.com/microsoft/node-api-dotnet/blob/main/.ado/publish.yml
+# https://github.com/microsoft/fluentui/blob/master/azure-pipelines.release.yml
+#
+# NOTE: ESRP release should probably be in a job with `type: releaseJob`. This applies stricter
+# network isolation policies to the entire pipeline by default, which are overridden below so the
+# build/push steps work. This isn't ideal, but the current design of a git push stage which runs
+# after the ESRP release stage would require three separate pipelines. (In theory it's possible to
+# trigger an ESRP pipeline on build stage completion, then have a later stage here wait for its
+# completion before pushing back to git, but that setup hits a MOBR global-build-success-validation
+# gate on the release pipeline, since the whole pipeline the artifact comes from hasn't succeeded yet.)
 
 # Name of the run
-# NOTE: this is referenced in packages/beachball/src/env.ts as BUILD_BUILDNUMBER for some tests
 name: beachball-release-$(Date:yyyy-MM-dd).$(Rev:rr)
 
+# This script must never be triggered from YAML settings for security reasons.
+pr: none
 trigger: none
 
 resources:
-  pipelines:
-    - pipeline: 'beachball_publish'
-      project: 'ISS'
-      source: 'beachball - prepublish'
-      trigger:
-        branches:
-          include:
-            - main
-            - user/elcraig/1es-pt-migration-publish
-
   repositories:
-    - repository: OfficePipelineTemplates
+    - repository: M365GPT
       type: git
-      name: 1ESPipelineTemplates/OfficePipelineTemplates
+      name: 1ESPipelineTemplates/M365GPT
       ref: refs/tags/release
 
+variables:
+  - template: /.ado/templates/readonly-variables.yml
+    parameters:
+      variables:
+        tags: production
+        nodeVersion: 24
+        # Force multiline bash scripts to exit with an error if any line fails
+        # (includes ADO defaults plus errexit:errtrace)
+        SHELLOPTS: braceexpand:hashall:interactive-comments:errexit:errtrace
+
+        # Internal npm feed (with npmjs.org as upstream) for build/publish in 1ES PT
+        REGISTRY_URL: https://pkgs.dev.azure.com/office/_packaging/Office/npm/registry/
+        # Yarn v4 doesn't respect .npmrc, so set config with YARN_* env
+        YARN_NPM_REGISTRY_SERVER: $(REGISTRY_URL)
+        YARN_NPM_ALWAYS_AUTH: 1
+        YARN_NPMRC_AUTH_ENABLED: 1
+
+        packagesArtifactName: packed-packages
+        # TODO (release): remove all canary artifacts
+        canaryArtifactName: packed-packages-canary
+        releaseToolArtifactName: release-api-tool
+
+# Temporary workaround to publish two groups of packages with different versioning strategies
+# TODO (release): go back to a single publish step
+parameters:
+  - name: npmPublishes
+    type: object
+    default:
+      - groupName: canary
+        artifactPathVariable: CANARY_ARTIFACT_PATH
+        npmTag: next
+      - groupName: others
+        artifactPathVariable: PACKAGES_ARTIFACT_PATH
+        npmTag: latest
+
 extends:
-  template: v1/Office.Official.PipelineTemplate.yml@OfficePipelineTemplates
+  template: v1/M365.Official.PipelineTemplate.yml@M365GPT
   parameters:
     pool:
       name: Azure-Pipelines-1ESPT-ExDShared
-      vmImage: windows-latest
+      # the auto-injected SDL source-analysis (Guardian) stage is Windows-only
+      image: windows-latest
       os: windows
+    featureFlags:
+      incrementalSDLSourceAnalysis: true
+    sdl:
+      codeql:
+        runSourceLanguagesInSourceAnalysis: true
+        enabledOnNonDefaultBranches: false
+    settings:
+      # If any job has `type: releaseJob`, it applies strict network isolation to the whole pipeline.
+      # Re-enable the access needed. (For some reason DefaultDeny actually enables contacting ADO...)
+      networkIsolationPolicy: DefaultDeny,AzureActiveDirectory,AzureKeyVault,AzureStorage,GitHub
 
     stages:
-      - stage: main_release
-        displayName: Publish packages
+      - stage: build
+        displayName: Build artifacts
         jobs:
-          - job: npmjs_com_job
-            displayName: NPM to npmjs.com
+          - job: build
+            displayName: Build, test, pack
+
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared
+              image: ubuntu-latest
+              os: linux
+
+            workspace:
+              clean: all
+
+            variables:
+              OUTPUT_PARENT_PATH: $(Build.StagingDirectory)
+              PACKAGES_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.packagesArtifactName }}
+              CANARY_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.canaryArtifactName }}
+              RELEASE_TOOL_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.releaseToolArtifactName }}
+
+            templateContext:
+              outputParentDirectory: $(OUTPUT_PARENT_PATH)
+              outputs:
+                - output: pipelineArtifact
+                  artifactName: ${{ variables.packagesArtifactName }}
+                  path: $(PACKAGES_ARTIFACT_PATH)
+                - output: pipelineArtifact
+                  artifactName: ${{ variables.canaryArtifactName }}
+                  path: $(CANARY_ARTIFACT_PATH)
+                - output: pipelineArtifact
+                  artifactName: ${{ variables.releaseToolArtifactName }}
+                  path: $(RELEASE_TOOL_ARTIFACT_PATH)
+
+            steps:
+              - template: /.ado/templates/setup.yml@self
+
+              - script: yarn build --verbose
+                displayName: Build
+
+              - script: yarn test --verbose
+                displayName: Test
+
+              - script: mkdir -p "$CANARY_ARTIFACT_PATH" "$PACKAGES_ARTIFACT_PATH"
+                displayName: Create package artifact directories
+
+              - script: yarn beachball:release canary --pack-to-path "$CANARY_ARTIFACT_PATH"
+                displayName: Pack packages (canary)
+
+              - script: yarn beachball:release publish --no-push --pack-to-path "$PACKAGES_ARTIFACT_PATH"
+                displayName: Pack packages (others)
+
+              - script: |
+                  mkdir -p "$RELEASE_TOOL_ARTIFACT_PATH"
+                  cp -r packages/esrp-npm-release/dist/index.mjs "$RELEASE_TOOL_ARTIFACT_PATH"
+                displayName: Copy release API tool to staging directory
+
+              - script: ls -R "$OUTPUT_PARENT_PATH"
+                displayName: Show all output files
+
+      - stage: publish
+        displayName: Publish
+        dependsOn: build
+        jobs:
+          - job: npm_publish
+            displayName: Publish npm packages
+
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared
+              image: ubuntu-latest
+              os: linux
+
+            variables:
+              PACKAGES_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.packagesArtifactName }}
+              CANARY_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.canaryArtifactName }}
+              RELEASE_TOOL_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.releaseToolArtifactName }}
+
             templateContext:
               type: releaseJob
               isProduction: true
               inputs:
                 - input: pipelineArtifact
-                  pipeline: beachball_publish
-                  artifactName: published-packages
-                  targetPath: $(Pipeline.Workspace)\published-packages
+                  artifactName: ${{ variables.packagesArtifactName }}
+                  targetPath: $(PACKAGES_ARTIFACT_PATH)
+                - input: pipelineArtifact
+                  artifactName: ${{ variables.canaryArtifactName }}
+                  targetPath: $(CANARY_ARTIFACT_PATH)
+                - input: pipelineArtifact
+                  artifactName: ${{ variables.releaseToolArtifactName }}
+                  targetPath: $(RELEASE_TOOL_ARTIFACT_PATH)
 
-            # Use ESRP Release to securely publish to npmjs.com.
             steps:
-              - script: dir /S $(Pipeline.Workspace)\published-packages
-                displayName: Show directory contents
-
-              - task: 'SFP.release-tasks.custom-build-release-task.EsrpRelease@9'
-                displayName: 'ESRP Release to npmjs.com'
+              - task: UseNode@1
+                displayName: Install Node.js ${{ variables.nodeVersion }}
+                retryCountOnTaskFailure: 1
                 inputs:
-                  connectedservicename: 'ESRP-JSHost3'
-                  usemanagedidentity: false
-                  keyvaultname: 'OGX-JSHost-KV'
-                  authcertname: 'OGX-JSHost-Auth4'
-                  signcertname: 'OGX-JSHost-Sign3'
-                  clientid: '0a35e01f-eadf-420a-a2bf-def002ba898d'
-                  domaintenantid: 'cdc5aeea-15c5-4db6-b079-fcadd2505dc2'
-                  contenttype: npm
-                  folderlocation: $(Pipeline.Workspace)\published-packages
-                  owners: 'elcraig@microsoft.com'
-                  approvers: 'dannyvv@microsoft.com'
-                  # npm tag
-                  # potentially can also be inferred from the publishConfig field within the package.json file.
-                  productstate: 'test'
+                  version: ${{ variables.nodeVersion }}.x
+                  checkLatest: false
+
+              - script: |
+                  ls -R "$PACKAGES_ARTIFACT_PATH"
+                  ls -R "$CANARY_ARTIFACT_PATH"
+                  ls -R "$RELEASE_TOOL_ARTIFACT_PATH"
+                displayName: Show artifact contents
+
+              # Get credentials that will be used to temporarily upload zips to ogxesrptempstorage
+              # in the OGX azure subscription
+              - task: AzureCLI@2
+                displayName: Get credentials for staging blob storage
+                inputs:
+                  # this is the service connection name
+                  azureSubscription: ogx-esrp-infra-bot
+                  scriptType: bash
+                  scriptLocation: inlineScript
+                  addSpnToEnvironment: true
+                  inlineScript: |
+                    echo "##vso[task.setvariable variable=STAGING_TENANT_ID]$tenantId"
+                    echo "##vso[task.setvariable variable=STAGING_CLIENT_ID]$servicePrincipalId"
+                    echo "##vso[task.setvariable variable=STAGING_ID_TOKEN;issecret=true]$idToken"
+
+              # Fetch ESRP certificates from key vault in Torus
+              - task: AzureKeyVault@2
+                displayName: Get ESRP certificates from Key Vault
+                inputs:
+                  # torus service connection name ("connectedservicename" from EsrpRelease task)
+                  azureSubscription: ESRP-JSHost3
+                  # "keyvaultname" from EsrpRelease task
+                  KeyVaultName: OGX-JSHost-KV
+                  # "authcertname" and "signcertname" from EsrpRelease task
+                  SecretsFilter: OGX-JSHost-Auth4,OGX-JSHost-Sign3
+
+              # Publish each set of packed packages under its npm dist-tag.
+              # (Beachball doesn't really need ordered publishing, but we want to test the helper.)
+              - ${{ each publish in parameters.npmPublishes }}:
+                  - script: node "$RELEASE_TOOL_ARTIFACT_PATH/index.mjs"
+                    displayName: '(${{ publish.groupName }}) npm publish using ESRP Release API'
+                    env:
+                      PACKED_PACKAGES_PATH: $(${{ publish.artifactPathVariable }})
+                      # ideally would be "beachball" but isn't used anywhere meaningful
+                      ESRP_PRODUCT_NAME: beachball-${{ publish.groupName }}
+                      ESRP_NPM_TAG: ${{ publish.npmTag }}
+                      ESRP_OWNERS: elcraig@microsoft.com
+                      ESRP_APPROVERS: dannyvv@microsoft.com
+                      # "OGX JSHost" ESRP client ID ("clientid" from EsrpRelease task)
+                      ESRP_CLIENT_ID: 0a35e01f-eadf-420a-a2bf-def002ba898d
+                      # torus tenant ID ("domaintenantid" from EsrpRelease task)
+                      ESRP_TENANT_ID: cdc5aeea-15c5-4db6-b079-fcadd2505dc2
+                      ESRP_AUTH_CERT: $(OGX-JSHost-Auth4)
+                      ESRP_REQUEST_SIGNING_CERT: $(OGX-JSHost-Sign3)
+                      STAGING_STORAGE_ACCOUNT_NAME: ogxesrptempstorage
+                      STAGING_CLIENT_ID: $(STAGING_CLIENT_ID)
+                      STAGING_TENANT_ID: $(STAGING_TENANT_ID)
+                      STAGING_ID_TOKEN: $(STAGING_ID_TOKEN)
+
+      # After a successful ESRP release, push the resulting changes (bumps, tags, changelogs) to git.
+      - stage: push
+        displayName: Push to git
+        dependsOn: publish
+        jobs:
+          - job: push
+            pool:
+              name: Azure-Pipelines-1ESPT-ExDShared
+              image: ubuntu-latest
+              os: linux
+            steps:
+              - template: /.ado/templates/setup.yml@self
+
+              # Have to build local beachball before using it!
+              - script: yarn build --verbose --to beachball
+                displayName: Build beachball
+
+              - task: AzureCLI@2
+                name: createToken
+                displayName: Create GitHub App token
+                inputs:
+                  azureSubscription: ogx-oss-release-bot
+                  scriptType: bash
+                  scriptLocation: inlineScript
+                  inlineScript: yarn beachball-auth-helper create-github-app-token
+                env:
+                  APP_CLIENT_ID: Iv23ligBoU5jc9SIFnGR
+                  KEY_ID: https://ogx-oss-release-keyvault.vault.azure.net/keys/office-ogx-auth-helper-key
+                  REPOSITORY: $(Build.Repository.Name)
+                  PERMISSIONS: contents:write
+                  CI_OUTPUT_NAME: GITHUB_APP_TOKEN
+
+              # Run publish. Beachball reads `BEACHBALL_GIT_TOKEN` to authenticate the git push.
+              - script: yarn beachball:release publish --no-publish
+                displayName: Push non-prerelease package updates
+                env:
+                  BEACHBALL_GIT_TOKEN: $(createToken.GITHUB_APP_TOKEN)
+
+              - script: yarn beachball-auth-helper revoke-github-app-token
+                displayName: Revoke GitHub App token
+                condition: and(always(), ne(variables['createToken.GITHUB_APP_TOKEN'], ''))
+                env:
+                  TOKEN: $(createToken.GITHUB_APP_TOKEN)

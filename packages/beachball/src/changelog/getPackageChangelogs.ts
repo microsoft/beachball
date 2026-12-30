@@ -1,16 +1,10 @@
-import path from 'path';
-import type { PackageInfo } from '../types/PackageInfo';
-import type { PackageChangelog } from '../types/ChangeLog';
-import { generateTag } from '../git/generateTag';
-import type { BumpInfo } from '../types/BumpInfo';
-import { getChangePath } from '../paths';
+import path from 'node:path';
 import { getFileAddedHash } from 'workspace-tools';
+import { getChangePath } from '../paths';
 import type { BeachballOptions } from '../types/BeachballOptions';
-
-/**
- * Used for `ChangelogEntry.commit` if the commit hash is not available.
- */
-const commitNotAvailable = 'not available';
+import type { BumpInfo } from '../types/BumpInfo';
+import type { PackageChangelog } from '../types/ChangeLog';
+import type { PackageInfo } from '../types/PackageInfo';
 
 /**
  * Get the preliminary changelog info for each modified package, based on change files and
@@ -18,34 +12,37 @@ const commitNotAvailable = 'not available';
  * @returns Mapping from package name to package changelog.
  */
 export function getPackageChangelogs(
-  bumpInfo: Pick<BumpInfo, 'changeFileChangeInfos' | 'calculatedChangeTypes' | 'packageInfos'> &
+  bumpInfo: Pick<BumpInfo, 'changeFileChangeInfos' | 'calculatedChangeTypes' | 'packageInfos' | 'packageTags'> &
     Partial<Pick<BumpInfo, 'dependentChangedBy'>>,
   options: Pick<BeachballOptions, 'path' | 'changeDir' | 'changelog'>
 ): Record<string, PackageChangelog> {
-  const { changeFileChangeInfos, calculatedChangeTypes, dependentChangedBy = {}, packageInfos } = bumpInfo;
+  const { changeFileChangeInfos, calculatedChangeTypes, dependentChangedBy = {}, packageInfos, packageTags } = bumpInfo;
   const includeCommitHashes = options.changelog?.includeCommitHashes !== false;
 
   const changelogs: Record<string, PackageChangelog> = {};
-  const changeFileCommits: { [changeFile: string]: string } = {};
+  const changeFileCommits = new Map<string, string | undefined>();
   const changePath = getChangePath(options);
 
   for (const { change, changeFile } of changeFileChangeInfos) {
     const { packageName, type: changeType, dependentChangeType, email, ...rest } = change;
-    changelogs[packageName] ??= createPackageChangelog(packageInfos[packageName]);
+    changelogs[packageName] ??= createPackageChangelog(packageInfos[packageName], packageTags[packageName]?.[0]?.tag);
 
-    if (includeCommitHashes) {
-      changeFileCommits[changeFile] ??=
-        getFileAddedHash({ filename: path.join(changePath, changeFile), cwd: options.path }) || commitNotAvailable;
+    if (includeCommitHashes && !changeFileCommits.has(changeFile)) {
+      changeFileCommits.set(
+        changeFile,
+        getFileAddedHash({ filename: path.join(changePath, changeFile), cwd: options.path }) || undefined
+      );
     }
+    const commit = changeFileCommits.get(changeFile);
 
     changelogs[packageName].comments ??= {};
     changelogs[packageName].comments[changeType] ??= [];
     changelogs[packageName].comments[changeType].push({
-      author: change.email,
+      ...(!!email && { author: email }),
       package: packageName,
-      commit: changeFileCommits[changeFile],
+      ...(commit !== undefined && { commit }),
       // This contains the comment and any extra properties added to the change file by
-      // RepoOptions.changeFilePrompt.changePrompt
+      // RepoOptions.changeFile.changePrompt
       ...rest,
     });
   }
@@ -64,7 +61,7 @@ export function getPackageChangelogs(
       continue;
     }
 
-    changelogs[dependent] ??= createPackageChangelog(packageInfos[dependent]);
+    changelogs[dependent] ??= createPackageChangelog(packageInfos[dependent], packageTags[dependent]?.[0]?.tag);
 
     changelogs[dependent].comments ??= {};
     changelogs[dependent].comments[changeType] ??= [];
@@ -75,12 +72,6 @@ export function getPackageChangelogs(
           author: 'beachball',
           package: dependent,
           comment: `Bump ${dep} to v${packageInfos[dep].version}`,
-          // This change will be made in the commit that is currently being created, so unless we
-          // split publishing into two commits (one for bumps and one for changelog updates),
-          // there's no way to know the hash yet. It's better to record nothing than incorrect info.
-          // TODO: switch to actually writing nothing at all
-          // https://github.com/microsoft/beachball/issues/901
-          ...(includeCommitHashes && { commit: commitNotAvailable }),
         });
       }
     }
@@ -89,13 +80,11 @@ export function getPackageChangelogs(
   return changelogs;
 }
 
-function createPackageChangelog(packageInfo: PackageInfo): PackageChangelog {
-  const name = packageInfo.name;
-  const version = packageInfo.version;
+function createPackageChangelog(packageInfo: PackageInfo, gitTag: string | undefined): PackageChangelog {
   return {
-    name,
-    version,
-    tag: generateTag(name, version),
+    name: packageInfo.name,
+    version: packageInfo.version,
+    ...(gitTag !== undefined && { tag: gitTag }),
     date: new Date(),
     comments: {},
   };

@@ -1,16 +1,14 @@
-import path from 'path';
+import path from 'node:path';
 import {
   getWorkspaceInfos,
   getPackageInfo as getWSPackageInfo,
   listAllTrackedFiles,
-  findPackageRoot,
-  findProjectRoot,
   type PackageInfo as WSPackageInfo,
   type PackageInfos as WSPackageInfos,
 } from 'workspace-tools';
-import type { PackageInfos } from '../types/PackageInfo';
 import { getPackageInfosWithOptions } from '../options/getPackageInfosWithOptions';
 import type { BeachballOptions, ParsedOptions } from '../types/BeachballOptions';
+import type { PackageInfos } from '../types/PackageInfo';
 import { filterIgnoredFiles } from './filterIgnoredFiles';
 
 /** Options subset used by `getPackageInfos` */
@@ -26,39 +24,35 @@ type PackageInfosOptions = Pick<ParsedOptions, 'cliOptions'> & {
  * The CLI options are needed so they can be properly merged with the package options
  * into `PackageInfo.packageOptions` without going back through the whole process of
  * getting CLI options.
+ *
+ * @param rawPackageInfos Can be pre-calculated if the raw version is needed previously
  */
-export function getPackageInfos(cliOptions: PackageInfosOptions): PackageInfos;
-/** @deprecated Pass the pre-parsed options */
-export function getPackageInfos(cwd: string): PackageInfos;
-export function getPackageInfos(optionsOrCwd: string | PackageInfosOptions): PackageInfos {
-  const parsedOptions = typeof optionsOrCwd === 'string' ? undefined : optionsOrCwd;
-  const cwd = parsedOptions?.options.path || (optionsOrCwd as string);
-
-  // If cwd comes from processed CLI options, it's already the root
-  const projectRoot = typeof optionsOrCwd === 'string' ? findProjectRoot(cwd) : cwd;
-  const packageRoot = findPackageRoot(cwd);
-
-  let wsPackageInfos: WSPackageInfo[] | undefined;
-  if (projectRoot) {
-    wsPackageInfos =
-      getPackageInfosFromMonorepoManager(projectRoot) ||
-      getPackageInfosFromOtherMonorepo(projectRoot, parsedOptions?.options);
+export function getPackageInfos(parsedOptions: PackageInfosOptions, rawPackageInfos?: WSPackageInfo[]): PackageInfos {
+  rawPackageInfos ??= getRawPackageInfos(parsedOptions.options);
+  if (rawPackageInfos) {
+    return getPackageInfosWithOptions(rawPackageInfos, parsedOptions.cliOptions);
   }
+  return {};
+}
 
-  if (!wsPackageInfos?.length && packageRoot) {
-    const singlePackage = getWSPackageInfo(packageRoot);
+/**
+ * Internal helper to get raw package infos.
+ */
+export function getRawPackageInfos(options: PackageInfosOptions['options']): WSPackageInfo[] | undefined {
+  // If cwd comes from processed CLI options, it's already the root
+  const projectRoot = options.path;
+
+  let wsPackageInfos =
+    getPackageInfosFromMonorepoManager(projectRoot) || getPackageInfosFromOtherMonorepo(projectRoot, options);
+
+  if (!wsPackageInfos?.length) {
+    const singlePackage = getWSPackageInfo(projectRoot);
     if (singlePackage) {
       wsPackageInfos = [singlePackage];
     }
   }
 
-  if (wsPackageInfos) {
-    return parsedOptions
-      ? getPackageInfosWithOptions(wsPackageInfos, parsedOptions.cliOptions)
-      : // eslint-disable-next-line @ms-cloudpack/no-deprecated
-        getPackageInfosWithOptions(wsPackageInfos);
-  }
-  return {};
+  return wsPackageInfos;
 }
 
 /** Try to find packages from a monorepo manager */
