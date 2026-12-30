@@ -365,6 +365,13 @@ Options:
   --scope <value...>          only consider package paths matching the pattern(s) (supports
                                 "!negations")
   --[no-]force                use the version from the registry even if it's older than local
+  --[no-]dry-run              report version changes without applying them
+  --[no-]check-tags           report missing git tags for the selected published versions (requires
+                                fetching enabled)
+  --[no-]json                 emit a JSON report (requires --dry-run)
+
+Change detection options:
+  --[no-]fetch                allow fetching (required for --check-tags, default: true)
 
 npm options:
   -r, --registry <value>      npm registry (respects npm settings)

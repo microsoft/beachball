@@ -72,6 +72,27 @@ describe('getCliOptions', () => {
     expect(options).toEqual({ ...defaults, command: 'publish', tag: 'foo' });
   });
 
+  it('parses sync diagnostic options and keeps verbose branch resolution off stdout for JSON', () => {
+    const options = getCliOptionsTest({
+      args: ['sync', '--dry-run', '--json', '--no-fetch', '--verbose', '--branch', 'main'],
+    });
+    expect(options).toEqual({
+      ...defaults,
+      command: 'sync',
+      dryRun: true,
+      json: true,
+      fetch: false,
+      verbose: true,
+      branch: 'origin/main',
+    });
+    expect(resolveRemoteAndBranch).toHaveBeenLastCalledWith({
+      branch: 'main',
+      verbose: false,
+      cwd: projectRoot,
+      strict: true,
+    });
+  });
+
   it('parses options given before the command', () => {
     const options = getCliOptionsTest({ args: ['--tag', 'foo', 'publish', '--scope', 'bar'] });
     expect(options).toEqual({ ...defaults, command: 'publish', tag: 'foo', scope: ['bar'] });

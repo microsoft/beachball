@@ -123,9 +123,9 @@ describe('calculatePackageTags', () => {
     });
   });
 
-  it('uses getGitTag returning an empty array to skip tagging', () => {
+  it.each([[], ''])('uses getGitTag returning %p to skip tagging', tags => {
     const params = makeCalcParams({ foo: { version: '1.0.0' } });
-    expect(calculatePackageTags(params, { gitTags: true, getGitTag: () => [] })).toEqual({});
+    expect(calculatePackageTags(params, { gitTags: true, getGitTag: () => tags })).toEqual({});
   });
 
   it('uses getGitTag returning null to skip tagging', () => {

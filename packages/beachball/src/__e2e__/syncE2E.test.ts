@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { initMockLogs, removeTempDir } from '@microsoft/beachball-test-utilities';
+import fs from 'node:fs';
 import { defaultRemoteBranchName } from '../__fixtures__/gitDefaults';
 import { initNpmMock } from '../__fixtures__/mockNpm';
 import type { Repository } from '../__fixtures__/repository';
@@ -11,6 +12,7 @@ import { getDefaultOptions } from '../options/getDefaultOptions';
 import { getOptions } from '../options/getOptions';
 import type { packagePublish } from '../packageManager/packagePublish';
 import type { RepoOptions } from '../types/BeachballOptions';
+import * as fetchModule from '../git/fetch';
 
 // Spawning actual npm to run commands against a fake registry is extremely slow, so mock it for
 // this test (packagePublish covers the more complete npm registry scenario).
@@ -21,7 +23,7 @@ jest.mock('../packageManager/npm');
 
 describe('sync command (e2e)', () => {
   const mockNpm = initNpmMock();
-  initMockLogs();
+  const logs = initMockLogs();
 
   const tempDirs: string[] = [];
   let repositoryFactory: RepositoryFactory | undefined;
@@ -162,5 +164,81 @@ describe('sync command (e2e)', () => {
     expect(packageInfosAfterSync['epkg'].version).toEqual('1.0.0-1');
     expect(packageInfosAfterSync['fpkg'].version).toEqual('2.2.0');
     expect(packageInfosAfterSync['gpkg'].version).toEqual('3.0.0');
+  });
+
+  it('previews working-tree versions and remote tags as JSON without modifying files or refs', async () => {
+    repositoryFactory = new RepositoryFactory({
+      folders: {
+        packages: {
+          foo: { version: '1.0.0', beachball: { tag: 'alpha' } },
+          bar: { version: '1.0.0', dependencies: { foo: '^1.0.0' } },
+        },
+      },
+    });
+    repo = repositoryFactory.cloneRepository();
+    const head = repo.getCurrentHash();
+    const writer = repositoryFactory.cloneRepository();
+    writer.commitChange('README', 'new remote commit');
+    writer.git(['tag', '-a', 'foo_v2.0.0', '-m', 'published']);
+    writer.push();
+    writer.git(['push', 'origin', '--tags']);
+    const remoteHead = writer.getCurrentHash();
+
+    repo.updateJsonFile('packages/foo/package.json', { version: '1.5.0' });
+    mockNpm.publishPackage({ name: 'foo', version: '3.0.0' }, 'alpha');
+    mockNpm.publishPackage({ name: 'foo', version: '2.0.0' }, 'beta');
+    const { options, context } = await getOptionsAndContext({ gitTags: true, tag: 'alpha' }, [
+      '--dry-run',
+      '--json',
+      '--check-tags',
+      '--verbose',
+      '--tag',
+      'beta',
+    ]);
+    const packageInfosBefore = structuredClone(context.originalPackageInfos);
+    const files = ['package.json', 'packages/foo/package.json', 'packages/bar/package.json', 'yarn.lock'];
+    const before = files.map(file => fs.readFileSync(repo!.pathTo(file), 'utf8'));
+    const refsBefore = repo.gitOutput(['show-ref']);
+    const statusBefore = repo.status();
+    const fetch = jest.spyOn(fetchModule, 'gitFetch');
+    logs.clear();
+    try {
+      await sync(options, context);
+
+      const report: unknown = JSON.parse(logs.getMockLines('log'));
+      expect(report).toEqual({
+        comparison: {
+          head,
+          remote: 'origin',
+          branch: defaultRemoteBranchName.slice('origin/'.length),
+          remoteHead,
+        },
+        changes: [{ name: 'foo', localVersion: '1.5.0', publishedVersion: '2.0.0', distTag: 'beta' }],
+        missingVersions: [{ name: 'bar', localVersion: '1.0.0', distTag: 'beta' }],
+        missingTags: [],
+        warnings: [
+          {
+            code: 'head-out-of-sync',
+            message:
+              `HEAD (${head}) differs from ${defaultRemoteBranchName} (${remoteHead}). ` +
+              'Comparing working-tree package versions.',
+          },
+        ],
+      });
+      expect(logs.mocks.log).toHaveBeenCalledTimes(1);
+      expect(logs.getMockLines('error')).toBe(
+        'Getting versions from registry for 2 package(s)...\nGetting refs from remote "origin"...'
+      );
+
+      expect(context.originalPackageInfos).toEqual(packageInfosBefore);
+      expect(files.map(file => fs.readFileSync(repo!.pathTo(file), 'utf8'))).toEqual(before);
+      expect(repo.gitOutput(['show-ref'])).toEqual(refsBefore);
+      expect(repo.getCurrentHash()).toBe(head);
+      expect(repo.status()).toEqual(statusBefore);
+      expect(repo.getTags()).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

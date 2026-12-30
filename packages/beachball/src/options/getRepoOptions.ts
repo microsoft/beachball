@@ -26,7 +26,7 @@ export async function getRepoOptions(cliOptions: ParsedOptions['cliOptions']): P
   // Only if the branch isn't specified in cliOptions (which takes precedence), fix it up or add it
   // in repoOptions
   if (!cliOptions.branch) {
-    repoOptions.branch = resolveBranchOption(repoOptions, cwd);
+    repoOptions.branch = resolveBranchOption(cliOptions.json ? { ...repoOptions, verbose: false } : repoOptions, cwd);
   }
 
   return { repoOptions, configPath };

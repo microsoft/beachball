@@ -83,7 +83,10 @@ export function getCliOptions(programContext: ProgramContext): ParsedOptions['cl
   };
 
   if (cliOptions.branch) {
-    cliOptions.branch = resolveBranchOption(cliOptions, cwd);
+    cliOptions.branch = resolveBranchOption(
+      { ...cliOptions, verbose: cliOptions.json ? false : cliOptions.verbose },
+      cwd
+    );
   }
 
   if (cliOptions.command === 'canary') {

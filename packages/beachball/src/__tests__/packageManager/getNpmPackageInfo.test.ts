@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { initMockLogs } from '@microsoft/beachball-test-utilities';
-import { initNpmMock } from '../../__fixtures__/mockNpm';
+import { initNpmMock, mockNpmShowError } from '../../__fixtures__/mockNpm';
+import { mockSpawnSuccess } from '../../__fixtures__/mockSpawnResult';
 import { _packageContentTypeAccept, getNpmPackageInfo } from '../../packageManager/getNpmPackageInfo';
 
 jest.mock('../../packageManager/npm');
@@ -119,5 +120,61 @@ describe('getNpmPackageInfo (mocked)', () => {
 
     expect(await getNpmPackageInfo('foo', '1.0.0', options)).toBeUndefined();
     expect(npmMock.mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe('strict lookups', () => {
+    beforeEach(() => {
+      npmMock.mockFetch.mockReset().mockImplementation(() => Promise.resolve(new Response(undefined, { status: 404 })));
+    });
+
+    it.each([registry, undefined])(
+      'keeps missing versions distinct from failures with registry=%s',
+      async selectedRegistry => {
+        expect(
+          await getNpmPackageInfo('foo', 'latest', { ...options, registry: selectedRegistry }, true)
+        ).toBeUndefined();
+      }
+    );
+
+    it.each([registry, undefined])('propagates HTTP errors with registry=%p', async selectedRegistry => {
+      npmMock.mockFetch.mockResolvedValueOnce(new Response(undefined, { status: 400 }));
+      npmMock.setCommandOverride('show', () =>
+        Promise.resolve(mockNpmShowError('foo', 'latest', { code: 'E400', summary: 'Bad request' }))
+      );
+      await expect(
+        getNpmPackageInfo('foo', 'latest', { ...options, registry: selectedRegistry }, true)
+      ).rejects.toThrow('400');
+    });
+
+    it.each([null, {}, { name: 'other', version: '1.0.0' }])('rejects invalid package info %p', async data => {
+      npmMock.mockFetch.mockResolvedValueOnce(new Response(JSON.stringify(data)));
+      await expect(getNpmPackageInfo('foo', 'latest', options, true)).rejects.toThrow('invalid package info');
+    });
+
+    it('rejects malformed npm CLI responses', async () => {
+      npmMock.setCommandOverride('show', () => Promise.resolve(mockSpawnSuccess({ output: 'not JSON' })));
+      await expect(getNpmPackageInfo('foo', 'latest', { ...options, registry: undefined }, true)).rejects.toThrow(
+        'invalid JSON'
+      );
+    });
+
+    it.each(['network', 'http'] as const)('propagates an exhausted %s failure after retries', async failure => {
+      jest.useFakeTimers();
+      try {
+        if (failure === 'network') {
+          npmMock.mockFetch.mockRejectedValue(new TypeError('fetch failed'));
+        } else {
+          npmMock.mockFetch.mockImplementation(() => Promise.resolve(new Response(undefined, { status: 503 })));
+        }
+        const assertion = expect(getNpmPackageInfo('foo', 'latest', options, true)).rejects.toThrow(
+          failure === 'network' ? 'fetch failed' : '503'
+        );
+        await jest.runAllTimersAsync();
+        await assertion;
+        expect(npmMock.mockFetch).toHaveBeenCalledTimes(4);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

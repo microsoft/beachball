@@ -106,7 +106,7 @@ const version = getPackageInfo(findPackageRoot(__dirname)!)?.version;
     console.error(e.message);
   } else {
     // Unexpected error -- print full details including stack
-    console.log(`beachball v${version}`);
+    console.error(`beachball v${version}`);
     console.error('Unexpected error while running beachball!');
     console.error((e as Error)?.stack || e);
   }

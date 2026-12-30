@@ -39,12 +39,16 @@ export const _packageContentTypeAccept = 'application/vnd.npm.install-v1+json; q
  * using the CLI for certificate auth or something)
  *
  * Throws if the request fails with 401 or 403 (unauthorized).
- * Returns undefined on any other issue.
+ * With `throwOnError`, also throws on other failures, including malformed responses such as JSON `null`.
+ *
+ * @returns Package info, or undefined if the package/tag is missing (404). Without `throwOnError`,
+ * also returns undefined for other failures except 401/403; with it, undefined only means missing.
  */
 export async function getNpmPackageInfo(
   packageName: string,
   versionOrTag: string,
-  options: NpmAuthOptions & Pick<NpmOptions, 'registry' | 'timeout' | 'verbose' | 'path'>
+  options: NpmAuthOptions & Pick<NpmOptions, 'registry' | 'timeout' | 'verbose' | 'path'>,
+  throwOnError = false
 ): Promise<NpmPackageInfo | undefined> {
   options.verbose &&
     console.log(`Fetching info about "${packageName}@${versionOrTag}" from ${options.registry || 'using npm CLI'}`);
@@ -66,15 +70,22 @@ export async function getNpmPackageInfo(
     } else {
       data = await npmShow(packageName, versionOrTag, options);
     }
-    if (!data) {
+    if (data === undefined) {
       return undefined;
     }
 
-    if (data.name !== packageName || typeof data.version !== 'string') {
+    if (!data || data.name !== packageName || typeof data.version !== 'string') {
       throw new BeachballError(`Registry returned invalid package info for "${packageName}@${versionOrTag}"`);
     }
     return { name: data.name, version: data.version };
   } catch (err) {
+    if (throwOnError) {
+      throw err instanceof BeachballError
+        ? err
+        : new BeachballError(`Failed to get npm info for "${packageName}@${versionOrTag}": ${String(err)}`, {
+            cause: err,
+          });
+    }
     if (err instanceof NpmRegistryError && (err.status === 401 || err.status === 403)) {
       throw err;
     }

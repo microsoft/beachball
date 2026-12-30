@@ -134,7 +134,15 @@ export const optionDefinitions: Record<
       desc: cmd =>
         `consider ${cmd === 'check' || cmd === 'change' ? 'changes' : 'change files'} since this git ref (branch name, commit SHA)`,
     },
-    fetch: { group: 'detection', type: 'boolean', desc: 'fetch from the remote before determining changes' },
+    fetch: {
+      commands: [...defaultCommands, 'sync'],
+      group: 'detection',
+      type: 'boolean',
+      desc: cmd =>
+        cmd === 'sync'
+          ? 'allow fetching (required for --check-tags)'
+          : 'fetch from the remote before determining changes',
+    },
     depth: {
       group: 'detection',
       type: 'number',
@@ -287,6 +295,14 @@ export const optionDefinitions: Record<
     alias: 'force',
     desc: "use the version from the registry even if it's older than local",
   },
+  ...makeOptions('primary', ['sync'], {
+    dryRun: { type: 'boolean', desc: 'report version changes without applying them' },
+    checkTags: {
+      type: 'boolean',
+      desc: 'report missing git tags for the selected published versions (requires fetching enabled)',
+    },
+    json: { type: 'boolean', desc: 'emit a JSON report (requires --dry-run)' },
+  }),
   concurrency: {
     commands: ['bump', 'publish', 'canary'],
     group: 'advanced',

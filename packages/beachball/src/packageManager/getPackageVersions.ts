@@ -7,13 +7,15 @@ import { getPackageDistTag } from './npmArgs';
 /**
  * Get the current version for each package's specified tag (respecting CLI, package, and repo options).
  * Respects `options.npmReadConcurrency` for concurrency limiting.
+ * Set `throwOnError` to distinguish failed lookups from missing packages/tags.
  *
  * @returns Mapping from package name to the version for the requested tag (or undefined if no version
  * exists for that tag)
  */
 export async function getPackageTagVersions(
   packageInfos: PackageInfo[],
-  options: NpmOptions
+  options: NpmOptions,
+  throwOnError = false
 ): Promise<{ [pkg: string]: string }> {
   const limit = pLimit(options.npmReadConcurrency);
   const versions: { [pkg: string]: string } = {};
@@ -26,7 +28,7 @@ export async function getPackageTagVersions(
   await Promise.all(
     packageTags.map(({ name, tag }) =>
       limit(async () => {
-        const info = await getNpmPackageInfo(name, tag, options);
+        const info = await getNpmPackageInfo(name, tag, options, throwOnError);
         if (info) {
           versions[name] = info.version;
         }

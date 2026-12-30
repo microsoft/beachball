@@ -60,6 +60,12 @@ export interface CliOptions extends Pick<
   all?: boolean;
   configPath?: string;
   dependentChangeType?: ChangeType;
+  /** For sync: report version changes without applying them. */
+  dryRun?: boolean;
+  /** For sync: report missing git tags for the selected published versions. */
+  checkTags?: boolean;
+  /** For sync --dry-run: emit a machine-readable report. */
+  json?: boolean;
   /**
    * For sync: use the version from the registry even if it's older than local.
    */
