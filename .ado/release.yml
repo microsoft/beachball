@@ -51,7 +51,6 @@ variables:
         # TODO (release): remove all canary artifacts
         canaryArtifactName: packed-packages-canary
         releaseToolArtifactName: release-api-tool
-        tgzScanTestArtifactName: tgz-scan-test
 
 # Temporary workaround to publish two groups of packages with different versioning strategies
 # TODO (release): go back to a single publish step
@@ -105,7 +104,6 @@ extends:
               PACKAGES_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.packagesArtifactName }}
               CANARY_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.canaryArtifactName }}
               RELEASE_TOOL_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.releaseToolArtifactName }}
-              TGZ_SCAN_TEST_ARTIFACT_PATH: $(OUTPUT_PARENT_PATH)/${{ variables.tgzScanTestArtifactName }}
 
             templateContext:
               outputParentDirectory: $(OUTPUT_PARENT_PATH)
@@ -119,9 +117,6 @@ extends:
                 - output: pipelineArtifact
                   artifactName: ${{ variables.releaseToolArtifactName }}
                   path: $(RELEASE_TOOL_ARTIFACT_PATH)
-                - output: pipelineArtifact
-                  artifactName: ${{ variables.tgzScanTestArtifactName }}
-                  path: $(TGZ_SCAN_TEST_ARTIFACT_PATH)
 
             steps:
               - template: /.ado/templates/setup.yml@self
@@ -140,19 +135,6 @@ extends:
 
               - script: yarn beachball:release publish --no-push --pack-to-path "$PACKAGES_ARTIFACT_PATH"
                 displayName: Pack packages (others)
-
-              - script: |
-                  mkdir -p "$TGZ_SCAN_TEST_ARTIFACT_PATH"
-                  rm -rf "$TGZ_DIR"
-                  mkdir -p "$TGZ_DIR"
-                  echo "console.log(require('@microsoft/fake-package'))" > "$TGZ_DIR/tgz-main.js"
-                  echo '{ "name": "tgz-sentinel", "version": "1.0.0", "main": "tgz-main.js", "dependencies": { "@microsoft/fake-package": "1.0.0" } }' > "$TGZ_DIR/package.json"
-                  tar -czf "$TGZ_SCAN_TEST_ARTIFACT_PATH/tgz-expansion-test.tgz" \
-                    -C "$TGZ_DIR" .
-                  rm -rf "$TGZ_DIR"
-                displayName: Create tgz scanning test artifact
-                env:
-                  TGZ_DIR: $(Agent.TempDirectory)/tgz-expansion-test
 
               - script: |
                   mkdir -p "$RELEASE_TOOL_ARTIFACT_PATH"
@@ -178,7 +160,6 @@ extends:
               PACKAGES_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.packagesArtifactName }}
               CANARY_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.canaryArtifactName }}
               RELEASE_TOOL_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.releaseToolArtifactName }}
-              TGZ_SCAN_TEST_ARTIFACT_PATH: $(Agent.BuildDirectory)/${{ variables.tgzScanTestArtifactName }}
 
             templateContext:
               type: releaseJob
@@ -193,9 +174,6 @@ extends:
                 - input: pipelineArtifact
                   artifactName: ${{ variables.releaseToolArtifactName }}
                   targetPath: $(RELEASE_TOOL_ARTIFACT_PATH)
-                - input: pipelineArtifact
-                  artifactName: ${{ variables.tgzScanTestArtifactName }}
-                  targetPath: $(TGZ_SCAN_TEST_ARTIFACT_PATH)
 
             steps:
               - task: UseNode@1
