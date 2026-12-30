@@ -6261,8 +6261,20 @@ var require_client_h1 = __commonJS({
       finish() {
         assert4(currentParser === null);
         assert4(this.ptr != null);
-        assert4(!this.paused);
         const { llhttp } = this;
+        if (this.paused) {
+          let data;
+          do {
+            llhttp.llhttp_resume(this.ptr);
+            this.paused = false;
+            data = this.socket.read() || EMPTY_BUF;
+            this.execute(data);
+          } while (this.paused && data.length > 0);
+          if (this.paused) {
+            llhttp.llhttp_resume(this.ptr);
+            this.paused = false;
+          }
+        }
         let ret;
         try {
           currentParser = this;
@@ -7843,8 +7855,12 @@ var require_redirect_handler = __commonJS({
         }
         const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
         const path6 = search ? `${pathname}${search}` : pathname;
-        this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
+        const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin;
+        this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin);
         this.opts.path = path6;
+        if (crossOrigin && this.opts.servername != null) {
+          this.opts.servername = null;
+        }
         this.opts.origin = origin;
         this.opts.maxRedirections = 0;
         this.opts.query = null;
@@ -9165,7 +9181,7 @@ var require_proxy_agent = __commonJS({
         this[kInterceptors] = opts.interceptors?.ProxyAgent && Array.isArray(opts.interceptors.ProxyAgent) ? opts.interceptors.ProxyAgent : [];
         this[kRequestTls] = opts.requestTls;
         this[kProxyTls] = opts.proxyTls;
-        this[kProxyHeaders] = opts.headers || {};
+        this[kProxyHeaders] = { ...opts.headers };
         this[kTunnelProxy] = proxyTunnel;
         if (opts.auth && opts.token) {
           throw new InvalidArgumentError("opts.auth cannot be used in combination with opts.token");
@@ -9325,16 +9341,22 @@ var require_env_http_proxy_agent = __commonJS({
           });
         }
         const { httpProxy, httpsProxy, noProxy, ...agentOpts } = opts;
-        this[kNoProxyAgent] = new Agent(agentOpts);
+        const { connect, tls, requestTls } = agentOpts;
+        const connectOpts = typeof connect === "function" ? void 0 : connect;
+        const tlsOpts = typeof tls === "object" ? tls : void 0;
+        this[kNoProxyAgent] = new Agent(
+          requestTls && typeof connect !== "function" ? { ...agentOpts, connect: { ...requestTls, ...connect } } : agentOpts
+        );
+        const proxyOpts = connectOpts || tlsOpts ? { ...agentOpts, requestTls: { ...tlsOpts, ...requestTls, ...connectOpts } } : agentOpts;
         const HTTP_PROXY = httpProxy ?? process.env.http_proxy ?? process.env.HTTP_PROXY;
         if (HTTP_PROXY) {
-          this[kHttpProxyAgent] = new ProxyAgent2({ ...agentOpts, uri: HTTP_PROXY });
+          this[kHttpProxyAgent] = new ProxyAgent2({ ...proxyOpts, uri: HTTP_PROXY });
         } else {
           this[kHttpProxyAgent] = this[kNoProxyAgent];
         }
         const HTTPS_PROXY = httpsProxy ?? process.env.https_proxy ?? process.env.HTTPS_PROXY;
         if (HTTPS_PROXY) {
-          this[kHttpsProxyAgent] = new ProxyAgent2({ ...agentOpts, uri: HTTPS_PROXY });
+          this[kHttpsProxyAgent] = new ProxyAgent2({ ...proxyOpts, uri: HTTPS_PROXY });
         } else {
           this[kHttpsProxyAgent] = this[kHttpProxyAgent];
         }
@@ -10492,6 +10514,7 @@ var require_api_stream = __commonJS({
         this.body = body;
         this.onInfo = onInfo || null;
         this.throwOnError = throwOnError || false;
+        this.responseStarted = false;
         if (util.isStream(body)) {
           body.on("error", (err) => {
             this.onError(err);
@@ -10549,11 +10572,14 @@ var require_api_stream = __commonJS({
               util.destroy(res2, err);
             }
             this.callback = null;
-            this.runInAsyncScope(callback2, null, err || null, { opaque: opaque2, trailers });
+            if (callback2) {
+              this.runInAsyncScope(callback2, null, err || null, { opaque: opaque2, trailers });
+            }
             if (err) {
               abort();
             }
           });
+          this.responseStarted = true;
         }
         res.on("drain", resume);
         this.res = res;
@@ -10580,7 +10606,7 @@ var require_api_stream = __commonJS({
         if (res) {
           this.res = null;
           util.destroy(res, err);
-        } else if (callback) {
+        } else if (callback && !this.responseStarted) {
           this.callback = null;
           queueMicrotask(() => {
             this.runInAsyncScope(callback, null, err, { opaque });
@@ -11898,6 +11924,7 @@ var require_global2 = __commonJS({
     var globalDispatcher = /* @__PURE__ */ Symbol.for("undici.globalDispatcher.1");
     var { InvalidArgumentError } = require_errors();
     var Agent = require_agent();
+    var fallbackDispatcher;
     if (getGlobalDispatcher() === void 0) {
       setGlobalDispatcher(new Agent());
     }
@@ -11905,16 +11932,24 @@ var require_global2 = __commonJS({
       if (!agent || typeof agent.dispatch !== "function") {
         throw new InvalidArgumentError("Argument agent must implement Agent");
       }
-      Object.defineProperty(globalThis, globalDispatcher, {
-        value: agent,
-        writable: true,
-        enumerable: false,
-        configurable: false
-      });
+      try {
+        Object.defineProperty(globalThis, globalDispatcher, {
+          value: agent,
+          writable: true,
+          enumerable: false,
+          configurable: false
+        });
+      } catch (err) {
+        if (err instanceof TypeError) {
+          fallbackDispatcher = agent;
+          return;
+        }
+        throw err;
+      }
     }
     __name(setGlobalDispatcher, "setGlobalDispatcher");
     function getGlobalDispatcher() {
-      return globalThis[globalDispatcher];
+      return globalThis[globalDispatcher] ?? fallbackDispatcher;
     }
     __name(getGlobalDispatcher, "getGlobalDispatcher");
     module.exports = {
@@ -17499,7 +17534,7 @@ var require_util7 = __commonJS({
     "use strict";
     var { kReadyState, kController, kResponse, kBinaryType, kWebSocketURL } = require_symbols5();
     var { states, opcodes } = require_constants5();
-    var { ErrorEvent, createFastMessageEvent } = require_events();
+    var { ErrorEvent, CloseEvent, createFastMessageEvent } = require_events();
     var { isUtf8 } = __require("node:buffer");
     var { collectASequenceOfCodePointsFast, removeHTTPWhitespace } = require_data_url();
     function isConnecting(ws) {
@@ -17600,10 +17635,20 @@ var require_util7 = __commonJS({
       if (response?.socket && !response.socket.destroyed) {
         response.socket.destroy();
       }
+      const wasConnecting = isConnecting(ws);
+      if (wasConnecting) {
+        ws[kReadyState] = states.CLOSED;
+      }
       if (reason) {
         fireEvent("error", ws, (type, init) => new ErrorEvent(type, init), {
           error: new Error(reason),
           message: reason
+        });
+      }
+      if (wasConnecting) {
+        fireEvent("close", ws, (type, init) => new CloseEvent(type, init), {
+          wasClean: false,
+          code: 1006
         });
       }
     }
@@ -17775,7 +17820,7 @@ var require_connection = __commonJS({
       kReceivedClose,
       kResponse
     } = require_symbols5();
-    var { fireEvent, failWebsocketConnection, isClosing, isClosed, isEstablished, parseExtensions } = require_util7();
+    var { fireEvent, failWebsocketConnection, isConnecting, isClosing, isClosed, isEstablished, parseExtensions } = require_util7();
     var { channels } = require_diagnostics();
     var { CloseEvent } = require_events();
     var { makeRequest } = require_request2();
@@ -17819,7 +17864,9 @@ var require_connection = __commonJS({
         dispatcher: options.dispatcher,
         processResponse(response) {
           if (response.type === "error" || response.status !== 101) {
-            failWebsocketConnection(ws, "Received network error or non-101 status code.");
+            if (isConnecting(ws)) {
+              failWebsocketConnection(ws, "Received network error or non-101 status code.");
+            }
             return;
           }
           if (protocols.length !== 0 && !response.headersList.get("Sec-WebSocket-Protocol")) {
@@ -21366,16 +21413,18 @@ var range = /* @__PURE__ */ __name((a, b, str) => {
 }, "range");
 
 // node_modules/brace-expansion/dist/esm/index.js
-var escSlash = "\0SLASH" + Math.random().toFixed(16) + "\0";
-var escOpen = "\0OPEN" + Math.random().toFixed(16) + "\0";
-var escClose = "\0CLOSE" + Math.random().toFixed(16) + "\0";
-var escComma = "\0COMMA" + Math.random().toFixed(16) + "\0";
-var escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "\0";
+var escSlash = "\0SLASH" + Math.random().toFixed(16) + "";
+var escOpen = "\0OPEN" + Math.random().toFixed(16) + "";
+var escClose = "\0CLOSE" + Math.random().toFixed(16) + "";
+var escComma = "\0COMMA" + Math.random().toFixed(16) + "";
+var escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "";
+var escRewrittenClose = "\0RCLOS" + Math.random().toFixed(16) + "";
 var escSlashPattern = new RegExp(escSlash, "g");
 var escOpenPattern = new RegExp(escOpen, "g");
 var escClosePattern = new RegExp(escClose, "g");
 var escCommaPattern = new RegExp(escComma, "g");
 var escPeriodPattern = new RegExp(escPeriod, "g");
+var escRewrittenClosePattern = new RegExp(escRewrittenClose, "g");
 var slashPattern = /\\\\/g;
 var openPattern = /\\{/g;
 var closePattern = /\\}/g;
@@ -21392,11 +21441,17 @@ function numeric(str) {
 }
 __name(numeric, "numeric");
 function escapeBraces(str) {
+  if (str.indexOf("\\") === -1) {
+    return str;
+  }
   return str.replace(slashPattern, escSlash).replace(openPattern, escOpen).replace(closePattern, escClose).replace(commaPattern, escComma).replace(periodPattern, escPeriod);
 }
 __name(escapeBraces, "escapeBraces");
 function unescapeBraces(str) {
-  return str.replace(escSlashPattern, "\\").replace(escOpenPattern, "{").replace(escClosePattern, "}").replace(escCommaPattern, ",").replace(escPeriodPattern, ".");
+  if (str.indexOf("\0") === -1) {
+    return str;
+  }
+  return str.replace(escSlashPattern, "\\").replace(escOpenPattern, "{").replace(escClosePattern, "}").replace(escRewrittenClosePattern, "}").replace(escCommaPattern, ",").replace(escPeriodPattern, ".");
 }
 __name(unescapeBraces, "unescapeBraces");
 function pushAll(target, items) {
@@ -21405,6 +21460,10 @@ function pushAll(target, items) {
   }
 }
 __name(pushAll, "pushAll");
+function unescapedLength(str, budget) {
+  return budget.escaped || budget.rewrote ? unescapeBraces(str).length : str.length;
+}
+__name(unescapedLength, "unescapedLength");
 function balancedWithBudget(str, masked, budget) {
   if (budget.remaining < 0) {
     return void 0;
@@ -21464,6 +21523,94 @@ function commaSetFollows(str, budget) {
   return false;
 }
 __name(commaSetFollows, "commaSetFollows");
+var numericSequencePattern = /^[-+]?\d+\.\.[-+]?\d+(?:\.\.[-+]?\d+)?$/;
+var alphaSequencePattern = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.[-+]?\d+)?$/;
+function scanLiteralBody(body, maxInnerDepth, budget) {
+  if (body.indexOf("..") === -1) {
+    return "none";
+  }
+  budget.remaining -= body.length;
+  if (budget.remaining < 0) {
+    return "none";
+  }
+  const frames = [];
+  let hasNested = false;
+  for (let i = 0; i < body.length; i++) {
+    const c = body.charCodeAt(i);
+    if (c === 123) {
+      const top = frames[frames.length - 1];
+      if (top) {
+        top.hasChild = true;
+      }
+      frames.push({
+        start: i,
+        dollar: i > 0 && body.charCodeAt(i - 1) === 36,
+        hasChild: false,
+        hasSeqDots: false,
+        hasValid: false
+      });
+    } else if (c === 125) {
+      const frame = frames.pop();
+      if (!frame) {
+        continue;
+      }
+      const frameDepth = frames.length + 1;
+      let expands = false;
+      if (!frame.dollar) {
+        if (frame.hasChild) {
+          expands = !frame.hasSeqDots && frame.hasValid;
+        } else if (frame.hasSeqDots && frameDepth <= maxInnerDepth) {
+          const inner = body.slice(frame.start + 1, i);
+          expands = numericSequencePattern.test(inner) || alphaSequencePattern.test(inner);
+        }
+      }
+      if (expands) {
+        const parent = frames[frames.length - 1];
+        if (parent) {
+          parent.hasValid = true;
+        } else {
+          hasNested = true;
+        }
+      }
+    } else if (c === 46 && body.charCodeAt(i + 1) === 46) {
+      const top = frames[frames.length - 1];
+      if (!top) {
+        if (i + 2 < body.length && !body.startsWith(escRewrittenClose, i + 2)) {
+          return "topLevelSeq";
+        }
+      } else if (body.charCodeAt(i + 2) !== 125 && !body.startsWith(escRewrittenClose, i + 2)) {
+        top.hasSeqDots = true;
+      }
+    }
+  }
+  return hasNested ? "nestedSeq" : "none";
+}
+__name(scanLiteralBody, "scanLiteralBody");
+function runsPast(str, budget) {
+  const limit = Math.min(str.length, budget.remaining + 1);
+  let depth = 0;
+  let separated = false;
+  for (let i = 0; i < limit; i++) {
+    const c = str.charCodeAt(i);
+    if (c === 123) {
+      depth++;
+    } else if (c === 125) {
+      if (depth > 0) {
+        depth--;
+      } else if (separated) {
+        budget.remaining -= i + 1;
+        return i;
+      }
+    } else if (depth === 0) {
+      if (c === 44 || c === 46 && str.charCodeAt(i + 1) === 46 && str.charCodeAt(i + 2) !== 125 && !str.startsWith(escRewrittenClose, i + 2)) {
+        separated = true;
+      }
+    }
+  }
+  budget.remaining -= str.length;
+  return -1;
+}
+__name(runsPast, "runsPast");
 function parseCommaParts(str, budget) {
   const parts = [];
   let carry = "";
@@ -21508,7 +21655,17 @@ function expand(str, options = {}) {
   if (str.slice(0, 2) === "{}") {
     str = "\\{\\}" + str.slice(2);
   }
-  return expand_(escapeBraces(str), max, maxLength, maxDepth, 0, maxRewrites, { remaining: maxSteps }, true).map(unescapeBraces);
+  const escaped = escapeBraces(str);
+  const budget = {
+    remaining: maxSteps,
+    rewrote: false,
+    escaped: escaped !== str
+  };
+  const out = expand_(escaped, max, maxLength, maxDepth, 0, maxRewrites, budget, true);
+  if (escaped === str && !budget.rewrote) {
+    return out;
+  }
+  return out.map(unescapeBraces);
 }
 __name(expand, "expand");
 function embrace(str) {
@@ -21527,26 +21684,37 @@ function gte(i, y) {
   return i >= y;
 }
 __name(gte, "gte");
-function combine(acc, pre, values, max, maxLength, dropEmpties, budget) {
+function combine(acc, accLengths, pre, values, max, maxLength, dropEmpties, budget, lengths = []) {
   const out = [];
   let length = 0;
   let nonEmpty;
+  const measure = budget.escaped || budget.rewrote;
+  const preLength = unescapedLength(pre, budget);
+  const valueLengths = [];
+  const nonEmptyLengths = [];
   outer: for (let a = 0; a < acc.length; a++) {
     const prefix = acc[a] + pre;
+    const prefixLength = measure ? (accLengths[a] ?? acc[a].length) + preLength : prefix.length;
     let vs = values;
+    let vLengths = valueLengths;
     if (dropEmpties && !prefix) {
       if (!nonEmpty)
         nonEmpty = values.filter((v) => v);
       vs = nonEmpty;
+      vLengths = nonEmptyLengths;
     }
     for (let v = 0; v < vs.length; v++) {
       if (out.length >= max)
         break outer;
-      const expansion = prefix + vs[v];
-      if (length + expansion.length > maxLength)
+      const value = vs[v];
+      const valueLength = measure ? vLengths[v] ??= unescapeBraces(value).length : value.length;
+      const expansionLength = prefixLength + valueLength;
+      if (length + expansionLength > maxLength)
         break outer;
-      out.push(expansion);
-      length += expansion.length;
+      out.push(prefix + value);
+      if (measure)
+        lengths.push(expansionLength);
+      length += expansionLength;
     }
   }
   budget.remaining -= out.length;
@@ -21569,7 +21737,7 @@ function expandSequence(body, isAlphaSequence, max, maxLength, budget) {
     incr *= -1;
     test = gte;
   }
-  const pad = n.some(isPadded);
+  const pad = isPadded(n[0]) || isPadded(n[1]);
   const cost = pad ? width : 1;
   let length = 0;
   for (let i = x; test(i, y) && N.length < max; i += incr) {
@@ -21611,22 +21779,30 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
     return [str];
   }
   let acc = [""];
+  let accLengths = [];
   let rewrites = 0;
   let dropEmpties = false;
   let firstGroup = true;
   let masked = str;
+  let noCommaSet = false;
+  let noRunsPast = false;
+  let pending = "";
   for (; ; ) {
     const m = balancedWithBudget(str, masked, budget);
     if (!m) {
-      return combine(acc, str, [""], max, maxLength, dropEmpties, budget);
+      const tail = pending + str;
+      return combine(acc, accLengths, tail, [""], max, maxLength, dropEmpties, budget);
     }
     if (m.unmatched) {
       masked = maskUnmatchedOpens(masked, budget);
     }
-    const pre = m.pre;
-    const literal = /* @__PURE__ */ __name(() => combine(acc, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget), "literal");
-    if (/\$$/.test(pre)) {
-      acc = combine(acc, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget);
+    const pre = pending + m.pre;
+    const literal = /* @__PURE__ */ __name(() => combine(acc, accLengths, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget), "literal");
+    if (/\$$/.test(m.pre)) {
+      pending = "";
+      const lengths2 = [];
+      acc = combine(acc, accLengths, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget, lengths2);
+      accLengths = lengths2;
       firstGroup = false;
       if (!m.post.length)
         break;
@@ -21634,20 +21810,72 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
       masked = masked.slice(m.end + 1);
       continue;
     }
-    const isNumericSequence = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(m.body);
-    const isAlphaSequence = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.-?\d+)?$/.test(m.body);
+    const isNumericSequence = numericSequencePattern.test(m.body);
+    const isAlphaSequence = alphaSequencePattern.test(m.body);
     const isSequence = isNumericSequence || isAlphaSequence;
     const isOptions = m.body.indexOf(",") >= 0;
     if (!isSequence && !isOptions) {
-      if (rewrites < maxRewrites && commaSetFollows(m.post, budget)) {
-        rewrites++;
-        str = m.pre + "{" + m.body + escClose + m.post;
-        masked = masked.slice(0, m.end) + escClose + masked.slice(m.end + 1);
-        isTop = true;
+      const bodyInfo = scanLiteralBody(m.body, maxDepth - depth, budget);
+      if (budget.remaining < 0) {
+        return literal();
+      }
+      if (m.post.length && bodyInfo !== "topLevelSeq") {
+        if (!noCommaSet && rewrites < maxRewrites) {
+          if (commaSetFollows(m.post, budget)) {
+            rewrites++;
+            budget.rewrote = true;
+            str = m.pre + "{" + m.body + escRewrittenClose + m.post;
+            masked = masked.slice(0, m.end) + escRewrittenClose + masked.slice(m.end + 1);
+            isTop = true;
+            continue;
+          }
+          if (budget.remaining < 0) {
+            return literal();
+          }
+          noCommaSet = true;
+        }
+        if (!noRunsPast) {
+          const past = runsPast(m.post, budget);
+          if (budget.remaining < 0) {
+            return literal();
+          }
+          if (past >= 0) {
+            firstGroup = false;
+            pending = pre + "{" + m.body + "}" + m.post.slice(0, past + 1);
+            str = m.post.slice(past + 1);
+            masked = masked.slice(m.end + 1 + past + 1);
+            continue;
+          }
+          noRunsPast = true;
+        }
+      }
+      if (bodyInfo === "nestedSeq") {
+        const inner = expand_(m.body, max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false);
+        if (budget.remaining < 0) {
+          return literal();
+        }
+        pending = "";
+        firstGroup = false;
+        const lengths2 = [];
+        const next2 = combine(acc, accLengths, pre, inner.map(embrace), max, maxLength, dropEmpties && !m.post.length, budget, lengths2);
+        if (budget.remaining < 0) {
+          return literal();
+        }
+        acc = next2;
+        accLengths = lengths2;
+        if (!m.post.length)
+          break;
+        str = m.post;
+        masked = masked.slice(m.end + 1);
         continue;
       }
-      return literal();
+      firstGroup = false;
+      pending = pre + "{" + m.body + "}";
+      str = m.post;
+      masked = masked.slice(m.end + 1);
+      continue;
     }
+    pending = "";
     if (firstGroup) {
       dropEmpties = isTop && !isSequence;
       firstGroup = false;
@@ -21669,11 +21897,13 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
           return literal();
         }
         if (n.length === 1) {
-          const next2 = combine(acc, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget);
+          const lengths2 = [];
+          const next2 = combine(acc, accLengths, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget, lengths2);
           if (budget.remaining < 0) {
             return literal();
           }
           acc = next2;
+          accLengths = lengths2;
           if (!m.post.length)
             break;
           str = m.post;
@@ -21698,19 +21928,22 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
           const v = expanded[k];
           if (dropsEmpties && !v)
             continue;
-          if (values.length >= max || valuesLength + v.length > maxLength) {
+          const vLength = unescapedLength(v, budget);
+          if (values.length >= max || valuesLength + vLength > maxLength) {
             break outer;
           }
           values.push(v);
-          valuesLength += v.length;
+          valuesLength += vLength;
         }
       }
     }
-    const next = combine(acc, pre, values, max, maxLength, dropEmpties && !m.post.length, budget);
+    const lengths = [];
+    const next = combine(acc, accLengths, pre, values, max, maxLength, dropEmpties && !m.post.length, budget, lengths);
     if (budget.remaining < 0) {
       return literal();
     }
     acc = next;
+    accLengths = lengths;
     if (!m.post.length)
       break;
     str = m.post;
@@ -24350,7 +24583,9 @@ function expand2(template, context3) {
         }
         expression.split(/,/g).forEach(function(variable) {
           var tmp = /([^:\*]*)(?::(\d+)|(\*))?/.exec(variable);
-          values.push(getValues(context3, operator, tmp[1], tmp[2] || tmp[3]));
+          values.push(
+            ...getValues(context3, operator, tmp[1], tmp[2] || tmp[3])
+          );
         });
         if (operator && operator !== "+") {
           var separator = ",";
@@ -24652,7 +24887,17 @@ var customFormat = /^-?\d+n$/;
 var bigIntsStringify = /([\[:])?"(-?\d+)n"($|\s*[,\}\]])/g;
 var noiseStringify = /([\[:])?("-?\d+n+)n("$|"\s*[,\}\]])/g;
 var isUnstringifiable = /* @__PURE__ */ __name((val) => val === void 0 || typeof val === "function" || typeof val === "symbol", "isUnstringifiable");
-var isRawJSON = /* @__PURE__ */ __name((val) => val !== null && typeof val === "object" && val.constructor && val.constructor.name === "RawJSON", "isRawJSON");
+var isRawJSON = /* @__PURE__ */ __name((val) => typeof JSON.isRawJSON === "function" && JSON.isRawJSON(val), "isRawJSON");
+var decodeMarkedString = /* @__PURE__ */ __name((value) => {
+  if (typeof value !== "string") return value;
+  if (customFormat.test(value)) return BigInt(value.slice(0, -1));
+  if (noiseValue.test(value)) return value.slice(0, -1);
+  return value;
+}, "decodeMarkedString");
+var applyUserReviver = /* @__PURE__ */ __name((reviver, thisArg, key, value, context3) => {
+  if (typeof reviver !== "function") return value;
+  return reviver.call(thisArg, key, value, context3);
+}, "applyUserReviver");
 var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spaceParam) => {
   let space = "";
   if (typeof spaceParam === "number") {
@@ -24662,19 +24907,12 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
   }
   const isFunctionReplacer = typeof replacer === "function";
   const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  const supportsRawJSON = "rawJSON" in JSON;
   const prepareVal = /* @__PURE__ */ __name((parent, key, val) => {
     const isObject = val !== null && typeof val === "object";
     const hasToJSON = isObject && typeof val.toJSON === "function";
     if (hasToJSON) {
       val = val.toJSON(key);
-    }
-    const isNoise = typeof val === "string" && noiseValue.test(val);
-    if (isNoise) return val + "n";
-    const isBigInt = typeof val === "bigint";
-    if (isBigInt) {
-      const supportsRawJSON = "rawJSON" in JSON;
-      if (supportsRawJSON) return JSON.rawJSON(val.toString());
-      return val.toString() + "n";
     }
     if (isFunctionReplacer) {
       val = replacer.call(parent, key, val);
@@ -24685,6 +24923,13 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
       if (isPrimitiveWrapper) {
         val = val.valueOf();
       }
+    }
+    if (!supportsRawJSON && typeof val === "string" && noiseValue.test(val)) {
+      return val + "n";
+    }
+    if (typeof val === "bigint") {
+      if (supportsRawJSON) return JSON.rawJSON(val.toString());
+      return val.toString() + "n";
     }
     return val;
   }, "prepareVal");
@@ -24697,19 +24942,22 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
   if (isRootPrimitive || isRootNativeRawJSON) {
     return originalStringify(rootProcessed);
   }
-  const chunks = [];
-  let level = 0;
-  const stack = [
-    {
-      parent: { "": rootProcessed },
-      key: "",
-      val: rootProcessed,
-      isArray: Array.isArray(rootProcessed),
-      keys: Array.isArray(rootProcessed) ? null : Object.keys(rootProcessed),
+  const createStackNode = /* @__PURE__ */ __name((parent, key, val) => {
+    const isArray = Array.isArray(val);
+    return {
+      parent,
+      key,
+      val,
+      isArray,
+      length: isArray ? val.length : 0,
+      keys: isArray ? null : Object.keys(val),
       index: 0,
       first: true
-    }
-  ];
+    };
+  }, "createStackNode");
+  const chunks = [];
+  let level = 0;
+  const stack = [createStackNode({ "": rootProcessed }, "", rootProcessed)];
   const visited = new WeakSet([rootProcessed]);
   while (stack.length > 0) {
     const node = stack[stack.length - 1];
@@ -24719,7 +24967,7 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
     }
     let isDone = false;
     if (node.isArray) {
-      if (node.index < node.val.length) {
+      if (node.index < node.length) {
         if (!node.first) chunks.push(",");
         if (space) chunks.push("\n" + space.repeat(level));
         const childRaw = node.val[node.index];
@@ -24736,15 +24984,7 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
               throw new TypeError("Converting circular structure to JSON");
             }
             visited.add(childVal);
-            stack.push({
-              parent: node.val,
-              key: String(node.index),
-              val: childVal,
-              isArray: Array.isArray(childVal),
-              keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-              index: 0,
-              first: true
-            });
+            stack.push(createStackNode(node.val, String(node.index), childVal));
             node.first = false;
             node.index++;
           } else {
@@ -24777,15 +25017,7 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
             throw new TypeError("Converting circular structure to JSON");
           }
           visited.add(childVal);
-          stack.push({
-            parent: node.val,
-            key: k,
-            val: childVal,
-            isArray: Array.isArray(childVal),
-            keys: Array.isArray(childVal) ? null : Object.keys(childVal),
-            index: 0,
-            first: true
-          });
+          stack.push(createStackNode(node.val, k, childVal));
           node.first = false;
           break;
         } else {
@@ -24808,44 +25040,55 @@ var stringifyIteratively = /* @__PURE__ */ __name((rootValue, replacer, spacePar
   }
   return chunks.join("");
 }, "stringifyIteratively");
+var createStringifyReplacer = /* @__PURE__ */ __name((replacer, mapBigInt, markNoise) => {
+  const isFunctionReplacer = typeof replacer === "function";
+  const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  let isTopLevel = true;
+  return function(key, val) {
+    const isPlainHolderObject = typeof this === "object" && this !== null && !Array.isArray(this);
+    const isFilteredKey = !isTopLevel && propertyList !== null && isPlainHolderObject && !propertyList.has(String(key));
+    isTopLevel = false;
+    if (isFilteredKey) return void 0;
+    if (isFunctionReplacer) {
+      val = replacer.call(this, key, val);
+    }
+    if (markNoise && typeof val === "string" && noiseValue.test(val)) {
+      return val + "n";
+    }
+    if (typeof val === "bigint") {
+      return mapBigInt(val);
+    }
+    return val;
+  };
+}, "createStringifyReplacer");
 var JSONStringify = /* @__PURE__ */ __name((value, replacer, space) => {
   try {
     const supportsRawJSON = "rawJSON" in JSON;
     if (supportsRawJSON) {
       return originalStringify(
         value,
-        (key, val) => {
-          if (typeof val === "bigint") return JSON.rawJSON(val.toString());
-          const hasFunctionReplacer = typeof replacer === "function";
-          if (hasFunctionReplacer) return replacer(key, val);
-          const isKeyInArrayReplacer = Array.isArray(replacer) && replacer.includes(key);
-          if (isKeyInArrayReplacer) return val;
-          return val;
-        },
+        createStringifyReplacer(
+          replacer,
+          (val) => JSON.rawJSON(val.toString()),
+          false
+        ),
         space
       );
     }
-    if (!value) return originalStringify(value, replacer, space);
+    if (!value && typeof value !== "bigint") {
+      return originalStringify(value, replacer, space);
+    }
     const convertedToCustomJSON = originalStringify(
       value,
-      (key, val) => {
-        const isNoise = typeof val === "string" && noiseValue.test(val);
-        if (isNoise) return val.toString() + "n";
-        if (typeof val === "bigint") return val.toString() + "n";
-        const hasFunctionReplacer = typeof replacer === "function";
-        if (hasFunctionReplacer) return replacer(key, val);
-        const isKeyInArrayReplacer = Array.isArray(replacer) && replacer.includes(key);
-        if (isKeyInArrayReplacer) return val;
-        return val;
-      },
+      createStringifyReplacer(replacer, (val) => val.toString() + "n", true),
       space
     );
+    if (convertedToCustomJSON === void 0) return void 0;
     const processedJSON = convertedToCustomJSON.replace(
       bigIntsStringify,
       "$1$2$3"
     );
-    const denoisedJSON = processedJSON.replace(noiseStringify, "$1$2$3");
-    return denoisedJSON;
+    return processedJSON.replace(noiseStringify, "$1$2$3");
   } catch (error2) {
     if (error2 instanceof RangeError) {
       const convertedJSON = stringifyIteratively(value, replacer, space);
@@ -24876,32 +25119,33 @@ var isContextSourceSupported = /* @__PURE__ */ __name(() => {
     return false;
   }
 }, "isContextSourceSupported");
-var convertMarkedBigIntsReviver = /* @__PURE__ */ __name((key, value, context3, userReviver) => {
-  const isCustomFormatBigInt = typeof value === "string" && customFormat.test(value);
-  if (isCustomFormatBigInt) return BigInt(value.slice(0, -1));
-  const isNoiseValue = typeof value === "string" && noiseValue.test(value);
-  if (isNoiseValue) return value.slice(0, -1);
-  const hasUserReviver = typeof userReviver === "function";
-  if (!hasUserReviver) return value;
-  return userReviver(key, value, context3);
+var convertMarkedBigIntsReviver = /* @__PURE__ */ __name(function(key, value, context3, userReviver) {
+  value = decodeMarkedString(value);
+  return applyUserReviver(userReviver, this, key, value, context3);
 }, "convertMarkedBigIntsReviver");
 var JSONParseV2 = /* @__PURE__ */ __name((text, reviver) => {
-  return JSON.parse(text, (key, value, context3) => {
+  return JSON.parse(text, function(key, value, context3) {
     const isNumber = typeof value === "number";
-    const isOutOfBounds = value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER;
-    const isBigNumber = isNumber && isOutOfBounds;
-    const isInt = context3 && intRegex.test(context3.source);
-    const isBigInt = isBigNumber && isInt;
-    if (isBigInt) return BigInt(context3.source);
-    const hasCustomReviver = typeof reviver === "function";
-    if (!hasCustomReviver) return value;
-    return reviver(key, value, context3);
+    const isBigNumber = isNumber && (value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER);
+    const hasSource = context3 !== void 0 && typeof context3.source === "string";
+    const isIntSource = hasSource && intRegex.test(context3.source);
+    const isBigInt = isBigNumber && isIntSource;
+    if (isBigInt) value = BigInt(context3.source);
+    return applyUserReviver(reviver, this, key, value, context3);
   });
 }, "JSONParseV2");
 var MAX_INT = Number.MAX_SAFE_INTEGER.toString();
 var MAX_DIGITS = MAX_INT.length;
 var stringsOrLargeNumbers = /"(?:[^"\\]|\\.)*"|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/g;
 var noiseValueWithQuotes = /^"-?\d+n+"$/;
+var jsonWhitespace = /* @__PURE__ */ new Set([" ", "	", "\r", "\n"]);
+var isFollowedByColon = /* @__PURE__ */ __name((text, startIndex) => {
+  let index = startIndex;
+  while (jsonWhitespace.has(text[index])) {
+    index++;
+  }
+  return text[index] === ":";
+}, "isFollowedByColon");
 var applyReviverIteratively = /* @__PURE__ */ __name((parsed, userReviver) => {
   const rootHolder = { "": parsed };
   const stack = [{ parent: rootHolder, key: "", visited: false }];
@@ -24919,25 +25163,18 @@ var applyReviverIteratively = /* @__PURE__ */ __name((parsed, userReviver) => {
       }
     } else {
       const { parent, key } = node;
-      let value = parent[key];
-      if (typeof value === "string") {
-        const isCustomFormatBigInt = customFormat.test(value);
-        if (isCustomFormatBigInt) {
-          value = BigInt(value.slice(0, -1));
-        } else {
-          const isNoise = noiseValue.test(value);
-          if (isNoise) value = value.slice(0, -1);
-        }
-      }
-      const hasUserReviver = typeof userReviver === "function";
-      if (hasUserReviver) {
-        value = userReviver.call(parent, key, value);
-      }
+      let value = decodeMarkedString(parent[key]);
+      value = applyUserReviver(userReviver, parent, key, value);
       const isDeleted = value === void 0;
       if (isDeleted) {
-        delete parent[key];
+        Reflect.deleteProperty(parent, key);
       } else {
-        parent[key] = value;
+        Reflect.defineProperty(parent, key, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true
+        });
       }
       stack.pop();
     }
@@ -24947,10 +25184,15 @@ var applyReviverIteratively = /* @__PURE__ */ __name((parsed, userReviver) => {
 var serializeBigInts = /* @__PURE__ */ __name((text) => {
   return text.replace(
     stringsOrLargeNumbers,
-    (match3, digits, fractional, exponential) => {
+    (match3, digits, fractional, exponential, offset) => {
       const isString = match3[0] === '"';
       const isNoise = isString && noiseValueWithQuotes.test(match3);
-      if (isNoise) return match3.substring(0, match3.length - 1) + 'n"';
+      if (isNoise) {
+        const afterMatch = offset + match3.length;
+        const isPropertyName = isFollowedByColon(text, afterMatch);
+        if (isPropertyName) return match3;
+        return match3.slice(0, -1) + 'n"';
+      }
       const hasFractionalOrExponential = fractional || exponential;
       const isLessThanMaxSafeInt = digits && (digits.length < MAX_DIGITS || digits.length === MAX_DIGITS && digits <= MAX_INT);
       const isStandardValue = isString || hasFractionalOrExponential || isLessThanMaxSafeInt;
@@ -24959,17 +25201,37 @@ var serializeBigInts = /* @__PURE__ */ __name((text) => {
     }
   );
 }, "serializeBigInts");
+var createGuardedReviver = /* @__PURE__ */ __name((reviver, onError) => {
+  if (typeof reviver !== "function") return reviver;
+  return function(...args) {
+    try {
+      return Reflect.apply(reviver, this, args);
+    } catch (error2) {
+      onError();
+      throw error2;
+    }
+  };
+}, "createGuardedReviver");
 var JSONParse = /* @__PURE__ */ __name((text, reviver) => {
-  if (!text) return originalParse(text, reviver);
+  if (typeof text !== "string" || !text) return originalParse(text, reviver);
+  let reviverFailed = false;
+  const guardedReviver = createGuardedReviver(reviver, () => {
+    reviverFailed = true;
+  });
   try {
-    if (isContextSourceSupported()) return JSONParseV2(text, reviver);
+    if (isContextSourceSupported()) return JSONParseV2(text, guardedReviver);
     const serializedData = serializeBigInts(text);
-    return originalParse(
-      serializedData,
-      (key, value, context3) => convertMarkedBigIntsReviver(key, value, context3, reviver)
-    );
+    return originalParse(serializedData, function(key, value, context3) {
+      return convertMarkedBigIntsReviver.call(
+        this,
+        key,
+        value,
+        context3,
+        guardedReviver
+      );
+    });
   } catch (error2) {
-    if (error2 instanceof RangeError) {
+    if (error2 instanceof RangeError && !reviverFailed) {
       const serializedData = serializeBigInts(text);
       const parsed = originalParse(serializedData);
       return applyReviverIteratively(parsed, reviver);
@@ -25021,7 +25283,7 @@ var RequestError = class extends Error {
 };
 
 // node_modules/@octokit/request/dist-bundle/index.js
-var VERSION2 = "10.0.16";
+var VERSION2 = "10.0.19";
 var defaults_default = {
   headers: {
     "user-agent": `octokit-request.js/${VERSION2} ${getUserAgent()}`
@@ -25089,10 +25351,7 @@ async function fetchWrapper(requestOptions) {
   }
   const status = fetchResponse.status;
   const url = fetchResponse.url;
-  const responseHeaders = {};
-  for (const [key, value] of fetchResponse.headers) {
-    responseHeaders[key] = value;
-  }
+  const responseHeaders = Object.fromEntries(fetchResponse.headers);
   const octokitResponse = {
     url,
     status,
@@ -25164,7 +25423,7 @@ async function getResponseData(response) {
 }
 __name(getResponseData, "getResponseData");
 function isJSONResponse(mimetype) {
-  return mimetype.type === "application/json" || mimetype.type === "application/scim+json";
+  return mimetype.type === "application/json" || mimetype.type === "application/graphql-response+json" || mimetype.type === "application/scim+json";
 }
 __name(isJSONResponse, "isJSONResponse");
 function toErrorMessage(data) {
@@ -25177,9 +25436,9 @@ function toErrorMessage(data) {
   if (typeof data === "object" && data !== null && "message" in data) {
     const objectData = data;
     const suffix = "documentation_url" in objectData ? ` - ${objectData.documentation_url}` : "";
-    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
+    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
   }
-  return `Unknown error: ${JSON.stringify(data)}`;
+  return `Unknown error: ${JSONStringify(data)}`;
 }
 __name(toErrorMessage, "toErrorMessage");
 function withDefaults2(oldEndpoint, newDefaults) {
