@@ -1,0 +1,6 @@
+{
+  "type": "patch",
+  "comment": "Fix CG Bugs",
+  "packageName": "@microsoft/beachball-action-should-release",
+  "email": "dannyvv@microsoft.com"
+}

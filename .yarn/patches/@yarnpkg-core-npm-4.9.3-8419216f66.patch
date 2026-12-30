@@ -1,0 +1,48 @@
+diff --git a/lib/tgzUtils.js b/lib/tgzUtils.js
+index 9f6d3bc46599761aafe7a79d00ed47a577d265f9..ddcc9ac2f40c47fe6cde44d2084db23238375e64 100644
+--- a/lib/tgzUtils.js
++++ b/lib/tgzUtils.js
+@@ -10,7 +10,6 @@ const tslib_1 = require("tslib");
+ const core_1 = require("@yarnpkg/core");
+ const fslib_1 = require("@yarnpkg/fslib");
+ const libzip_1 = require("@yarnpkg/libzip");
+-const stream_1 = require("stream");
+ const tar = tslib_1.__importStar(require("tar"));
+ const TaskPool_1 = require("./TaskPool");
+ const miscUtils = tslib_1.__importStar(require("./miscUtils"));
+@@ -88,25 +87,7 @@ async function convertToZip(tgz, opts = {}) {
+     return new libzip_1.ZipFS(tmpFile, { level: opts.compressionLevel });
+ }
+ async function* parseTar(tgz) {
+-    const parser = new tar.Parser();
+-    const passthrough = new stream_1.PassThrough({ objectMode: true, autoDestroy: true, emitClose: true });
+-    parser.on(`entry`, (entry) => {
+-        passthrough.write(entry);
+-    });
+-    parser.on(`error`, error => {
+-        passthrough.destroy(error);
+-    });
+-    parser.on(`close`, () => {
+-        if (!passthrough.destroyed) {
+-            passthrough.end();
+-        }
+-    });
+-    parser.end(tgz);
+-    for await (const entry of passthrough) {
+-        const it = entry;
+-        yield it;
+-        it.resume();
+-    }
++    yield* tar.entries(tgz);
+ }
+ async function extractArchiveTo(tgz, targetFs, { stripComponents = 0, prefixPath = fslib_1.PortablePath.dot } = {}) {
+     function ignore(entry) {
+@@ -145,7 +126,7 @@ async function extractArchiveTo(tgz, targetFs, { stripComponents = 0, prefixPath
+             case `File`:
+                 {
+                     targetFs.mkdirpSync(fslib_1.ppath.dirname(mappedPath), { chmod: 0o755, utimes: [fslib_1.constants.SAFE_TIME, fslib_1.constants.SAFE_TIME] });
+-                    targetFs.writeFileSync(mappedPath, await miscUtils.bufferStream(entry), { mode });
++                    targetFs.writeFileSync(mappedPath, await entry.bytes(), { mode });
+                     targetFs.utimesSync(mappedPath, fslib_1.constants.SAFE_TIME, fslib_1.constants.SAFE_TIME);
+                 }
+                 break;
