@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { PGraphError } from 'p-graph';
 import { getCatalogs } from 'workspace-tools';
 import { callHook } from '../bump/callHook';
@@ -105,15 +103,6 @@ export async function publishToRegistry(bumpInfo: BumpInfo, options: BeachballOp
         }
       },
     });
-
-    if (packToPath && layers) {
-      const layerVersions: LayerVersionsJson = layers.map(layer =>
-        Object.fromEntries(layer.map(pkg => [pkg, bumpInfo.packageInfos[pkg].version]))
-      );
-      const versionsPath = path.join(packToPath, 'versions.json');
-      fs.writeFileSync(versionsPath, JSON.stringify(layerVersions, null, 2));
-      console.log(`Wrote versions of packed packages to ${versionsPath}`);
-    }
   } catch (error) {
     let err = error;
     if (err instanceof PGraphError) {

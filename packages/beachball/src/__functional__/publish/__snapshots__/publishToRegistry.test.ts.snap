@@ -198,6 +198,5 @@ exports[`publishToRegistry with packToPath packs packages into layer folders 1`]
 
 [log] other-1.0.0.tgz
 
-[log] Packed other@1.0.0 to <packPath>/2/other-1.0.0.tgz
-[log] Wrote versions of packed packages to <packPath>/versions.json"
+[log] Packed other@1.0.0 to <packPath>/2/other-1.0.0.tgz"
 `;

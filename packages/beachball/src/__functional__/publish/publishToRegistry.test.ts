@@ -7,7 +7,7 @@ import { MockSubprocessError } from '../../__fixtures__/mockSpawnResult';
 import { makePackageInfos } from '../../__fixtures__/packageInfos';
 import { writeChangelog } from '../../changelog/writeChangelog';
 import { getDefaultOptions } from '../../options/getDefaultOptions';
-import { publishToRegistry, type LayerVersionsJson } from '../../publish/publishToRegistry';
+import { publishToRegistry } from '../../publish/publishToRegistry';
 import type { BeachballOptions, HooksOptions } from '../../types/BeachballOptions';
 import type { BumpInfo } from '../../types/BumpInfo';
 import type { PackageJson } from '../../types/PackageInfo';
@@ -387,11 +387,6 @@ describe('publishToRegistry', () => {
         getMockNpmPackName(bumpInfo.packageInfos.app),
         getMockNpmPackName(bumpInfo.packageInfos.other),
       ]);
-
-      const versionsPath = path.join(packToPath, 'versions.json');
-      expect(fs.existsSync(versionsPath)).toBe(true);
-      const versionsJson = JSON.parse(fs.readFileSync(versionsPath, 'utf-8')) as LayerVersionsJson;
-      expect(versionsJson).toEqual([{ lib: '1.0.0' }, { app: '1.0.0', other: '1.0.0' }]);
 
       expect(
         logs.getMockLines('all', { replacePaths: { [tempRoot]: '<root>', [packToPath]: '<packPath>' } })
