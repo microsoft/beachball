@@ -91,14 +91,24 @@ describe('getCliOptions', () => {
     );
   });
 
-  it('for canary command, adds canary tag and ignores regular tag', () => {
-    const options = getCliOptionsTest({ args: ['canary', '--tag', 'bar'] });
+  it('for canary command, defaults tag to "canary"', () => {
+    const options = getCliOptionsTest({ args: ['canary'] });
     expect(options).toEqual({ ...defaults, command: 'canary', tag: 'canary' });
   });
 
-  it('for canary command, uses canaryName as tag and ignores regular tag', () => {
-    const options = getCliOptionsTest({ args: ['canary', '--canary-name', 'foo', '--tag', 'bar'] });
+  it('for canary command, defaults tag to canaryName', () => {
+    const options = getCliOptionsTest({ args: ['canary', '--canary-name', 'foo'] });
     expect(options).toEqual({ ...defaults, command: 'canary', canaryName: 'foo', tag: 'foo' });
+  });
+
+  it('for canary command, respects explicit tag', () => {
+    const options = getCliOptionsTest({ args: ['canary', '--tag', 'bar'] });
+    expect(options).toEqual({ ...defaults, command: 'canary', tag: 'bar' });
+  });
+
+  it('for canary command, respects explicit tag with canaryName', () => {
+    const options = getCliOptionsTest({ args: ['canary', '--canary-name', 'foo', '--tag', 'bar'] });
+    expect(options).toEqual({ ...defaults, command: 'canary', canaryName: 'foo', tag: 'bar' });
   });
 
   it('does not set tag to canaryName for non-canary command', () => {

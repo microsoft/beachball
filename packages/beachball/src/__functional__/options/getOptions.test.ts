@@ -60,4 +60,28 @@ describe('getOptions', () => {
       cliOptions: { path: repo.rootPath, command: 'check', branch: 'origin/bar', bump: true },
     });
   });
+
+  it('for canary command, uses canaryName as tag instead of repo tag', async () => {
+    const repo = repositoryFactory.cloneRepository();
+    repo.writeFile('beachball.config.js', 'module.exports = { tag: "latest" };');
+
+    const parsedOptions = await getOptions({
+      argv: ['node', 'beachball', 'canary', '--canary-name', 'foo'],
+      cwd: repo.rootPath,
+      env: {},
+    });
+    expect(parsedOptions.options.tag).toEqual('foo');
+  });
+
+  it('for canary command, prefers CLI tag over repo tag', async () => {
+    const repo = repositoryFactory.cloneRepository();
+    repo.writeFile('beachball.config.js', 'module.exports = { tag: "latest" };');
+
+    const parsedOptions = await getOptions({
+      argv: ['node', 'beachball', 'canary', '--canary-name', 'foo', '--tag', 'bar'],
+      cwd: repo.rootPath,
+      env: {},
+    });
+    expect(parsedOptions.options.tag).toEqual('bar');
+  });
 });
