@@ -21,8 +21,6 @@
 
   "labels": ["renovate"],
 
-  "reviewers": ["ecraig12345"],
-
   // For some reason Renovate is detecting that the repo uses semantic commits
   "semanticCommits": "disabled",
 
