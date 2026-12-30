@@ -59,6 +59,11 @@ describe('bumpMinSemverRange', () => {
     expect(result).toBe('workspace:^1.3.0');
   });
 
+  it('preserves the workspace protocol when bumping an exact version', () => {
+    const result = bumpMinSemverRange({ newVersion: '1.3.0', currentRange: 'workspace:1.2.0' });
+    expect(result).toBe('workspace:1.3.0');
+  });
+
   it('uses the new version for exact version match', () => {
     const result = bumpMinSemverRange({ newVersion: '1.3.0', currentRange: '1.2.0' });
     expect(result).toBe('1.3.0');

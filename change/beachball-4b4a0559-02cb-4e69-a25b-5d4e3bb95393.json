@@ -1,0 +1,7 @@
+{
+  "packageName": "beachball",
+  "type": "patch",
+  "dependentChangeType": "patch",
+  "comment": "Preserve the `workspace:` prefix when bumping exact dependency versions.",
+  "email": "145515129+Boulea7@users.noreply.github.com"
+}
