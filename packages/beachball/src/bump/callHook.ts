@@ -1,18 +1,22 @@
 import path from 'path';
-import type { HooksOptions } from '../types/BeachballOptions';
+import type { BeachballOptions } from '../types/BeachballOptions';
 import type { PackageInfo, PackageInfos } from '../types/PackageInfo';
 import { getPackageGraph } from '../monorepo/getPackageGraph';
+import { PackageHooksOptions } from '../types/HooksOptions';
 
 /**
  * Call a hook for each affected package. Does nothing if the hook is undefined.
  */
 export async function callHook(
-  hook: HooksOptions['prebump' | 'postbump' | 'prepublish' | 'postpublish'],
+  hookName: 'prebump' | 'postbump' | 'prepublish' | 'postpublish',
   affectedPackages: string[] | Set<string>,
   packageInfos: PackageInfos,
-  concurrency: number
+  options: Pick<BeachballOptions, 'concurrency' | 'hooks'>
 ): Promise<void> {
-  if (!hook) {
+  const { concurrency, hooks } = options;
+  const oldHook = hooks?.[hookName];
+  const hook = hooks?.packages?.[hookName];
+  if (!hook && !oldHook) {
     return;
   }
 
@@ -23,8 +27,17 @@ export async function callHook(
   }
 
   const callHookInternal = async (packageInfo: PackageInfo) => {
-    const packagePath = path.dirname(packageInfo.packageJsonPath);
-    await hook(packagePath, packageInfo.name, packageInfo.version, packageInfos);
+    const packageRoot = path.dirname(packageInfo.packageJsonPath);
+    if (hook) {
+      if (hookName === 'prebump') {
+        await (hook as NonNullable<PackageHooksOptions['prebump']>)({ packageRoot });
+      } else {
+        await hook({ packageRoot, packageInfo });
+      }
+    }
+    if (oldHook) {
+      await oldHook(packageRoot, packageInfo.name, packageInfo.version, packageInfos);
+    }
   };
 
   if (concurrency === 1) {

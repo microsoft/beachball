@@ -233,6 +233,48 @@ describe('publishToRegistry', () => {
     expectHookCalls(postpublish);
   });
 
+  it('calls nested repo and package publish hooks in lifecycle order with object parameters', async () => {
+    const bumpInfo = makeBumpInfo({ foo: {}, bar: {} });
+    const calls: string[] = [];
+
+    await publishToRegistry(bumpInfo, {
+      ...defaultOptions,
+      hooks: {
+        packages: {
+          prepublish: context => {
+            calls.push(`packages.prepublish:${context.name}`);
+            expect(context.packageInfos).toBe(bumpInfo.packageInfos);
+          },
+          postpublish: context => {
+            calls.push(`packages.postpublish:${context.name}`);
+          },
+        },
+        repo: {
+          prepublish: context => {
+            calls.push('repo.prepublish');
+            expect(context).toEqual({
+              cwd: defaultOptions.path,
+              packageInfos: bumpInfo.packageInfos,
+              packageNames: ['foo', 'bar'],
+            });
+          },
+          postpublish: () => {
+            calls.push('repo.postpublish');
+          },
+        },
+      },
+    });
+
+    expect(calls).toEqual([
+      'repo.prepublish',
+      'packages.prepublish:foo',
+      'packages.prepublish:bar',
+      'packages.postpublish:foo',
+      'packages.postpublish:bar',
+      'repo.postpublish',
+    ]);
+  });
+
   // More details of performBump are covered by its test
   it('bumps versions on disk before publishing with bump: true', async () => {
     const bumpInfo = makeBumpInfo({ foo: {} });

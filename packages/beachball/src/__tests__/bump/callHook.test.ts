@@ -3,8 +3,10 @@ import { callHook } from '../../bump/callHook';
 import { makePackageInfos } from '../../__fixtures__/packageInfos';
 import type { HooksOptions } from '../../types/BeachballOptions';
 import path from 'path';
+import type { PackageHooksOptions } from '../../types/HooksOptions';
 
-type AnyHook = NonNullable<HooksOptions['postbump']>;
+type DeprecatedHook = NonNullable<HooksOptions['postbump']>;
+type AnyHook = NonNullable<PackageHooksOptions['postbump']>;
 
 const root = path.resolve('/fake/root');
 
@@ -21,14 +23,9 @@ describe('callHook', () => {
     { path: root }
   );
 
-  /** Get hook calls without the final `packageInfos` param for simpler diffs */
-  function getHookCalls(hook: jest.Mock<AnyHook>) {
-    return hook.mock.calls.map(call => call.slice(0, 3));
-  }
-
   /** Get package names from the list of hook calls */
   function getHookCallNames(hook: jest.Mock<AnyHook>) {
-    return hook.mock.calls.map(call => call[1]);
+    return hook.mock.calls.map(call => call[0].packageInfo.name);
   }
 
   beforeEach(() => {
@@ -36,37 +33,56 @@ describe('callHook', () => {
   });
 
   it('does nothing if hook is undefined', async () => {
-    await callHook(undefined, ['pkg1'], packageInfos, 1);
+    await callHook('postbump', ['pkg1'], packageInfos, { concurrency: 1 });
+    await callHook('postbump', ['pkg1'], packageInfos, { concurrency: 1, hooks: {} });
   });
 
   it('does nothing if no affected packages', async () => {
-    const mockHook = jest.fn<AnyHook>();
-    await callHook(mockHook, [], packageInfos, 1);
+    const mockHook = jest.fn<DeprecatedHook>();
+    const packageHook = jest.fn<AnyHook>();
+    await callHook('postbump', [], packageInfos, {
+      concurrency: 1,
+      hooks: { postbump: mockHook, packages: { postbump: packageHook } },
+    });
     expect(mockHook).not.toHaveBeenCalled();
+    expect(packageHook).not.toHaveBeenCalled();
   });
 
   // Currently there's no topological ordering for non-concurrent hooks
   // (might make sense to either add here or remove for concurrent hooks)
   it('calls hook for each affected package in order with concurrency=1', async () => {
-    const mockHook = jest.fn<AnyHook>();
+    const mockHook = jest.fn<DeprecatedHook>();
+    const packageHook = jest.fn<AnyHook>();
 
-    await callHook(mockHook, ['pkg3', 'pkg2', 'pkg5'], packageInfos, 1);
+    await callHook('postbump', ['pkg3', 'pkg2', 'pkg5'], packageInfos, {
+      concurrency: 1,
+      hooks: { postbump: mockHook, packages: { postbump: packageHook } },
+    });
 
     // Verify the exact args of one call
     expect(mockHook).toHaveBeenCalledWith(path.join(root, 'packages/pkg2'), 'pkg2', '2.0.0', packageInfos);
 
     // Most of the tests omit the very large final packageInfos arg for better diffs on error
-    expect(getHookCalls(mockHook)).toEqual([
+    expect(mockHook.mock.calls.map(call => call.slice(0, 3))).toEqual([
       [expect.stringMatching(/pkg3$/), 'pkg3', '1.0.0'],
       [expect.stringMatching(/pkg2$/), 'pkg2', '2.0.0'],
       [expect.stringMatching(/pkg5$/), 'pkg5', '1.0.0'],
+    ]);
+
+    expect(packageHook.mock.calls).toEqual([
+      [{ packageInfo: packageInfos.pkg3, packageRoot: path.join(root, 'packages/pkg3') }],
+      [{ packageInfo: packageInfos.pkg2, packageRoot: path.join(root, 'packages/pkg2') }],
+      [{ packageInfo: packageInfos.pkg5, packageRoot: path.join(root, 'packages/pkg5') }],
     ]);
   });
 
   it('works with set of affected packages', async () => {
     const mockHook = jest.fn<AnyHook>();
 
-    await callHook(mockHook, new Set(['pkg3', 'pkg2']), packageInfos, 1);
+    await callHook('postbump', new Set(['pkg3', 'pkg2']), packageInfos, {
+      concurrency: 1,
+      hooks: { packages: { postbump: mockHook } },
+    });
 
     expect(getHookCallNames(mockHook)).toEqual(['pkg3', 'pkg2']);
   });
@@ -75,19 +91,26 @@ describe('callHook', () => {
   it('ignores nonexistent package with concurrency=1', async () => {
     const mockHook = jest.fn<AnyHook>();
 
-    await callHook(mockHook, ['pkg1', 'nonexistent', 'pkg4'], packageInfos, 1);
+    await callHook('postbump', ['pkg1', 'nonexistent', 'pkg4'], packageInfos, {
+      concurrency: 1,
+      hooks: { packages: { postbump: mockHook } },
+    });
     expect(mockHook).toHaveBeenCalledTimes(2);
+    expect(getHookCallNames(mockHook)).toEqual(['pkg1', 'pkg4']);
   });
 
   it('calls hook sequentially when concurrency=1', async () => {
     const callOrder: string[] = [];
-    const mockHook = jest.fn<AnyHook>(async (_, name) => {
-      callOrder.push(`start-${name}`);
+    const mockHook = jest.fn<AnyHook>(async ({ packageInfo }) => {
+      callOrder.push(`start-${packageInfo.name}`);
       await new Promise(resolve => setTimeout(resolve, 20));
-      callOrder.push(`end-${name}`);
+      callOrder.push(`end-${packageInfo.name}`);
     });
 
-    await callHook(mockHook, ['pkg1', 'pkg2'], packageInfos, 1);
+    await callHook('postbump', ['pkg1', 'pkg2'], packageInfos, {
+      concurrency: 1,
+      hooks: { packages: { postbump: mockHook } },
+    });
 
     // With concurrency=1, should be fully sequential
     expect(callOrder).toEqual(['start-pkg1', 'end-pkg1', 'start-pkg2', 'end-pkg2']);
@@ -95,31 +118,44 @@ describe('callHook', () => {
 
   // sync/async shouldn't be any different here
   it('propagates sync hook errors with concurrency=1', async () => {
-    const mockHook = jest.fn<AnyHook>((_, name) => {
+    const mockHook = jest.fn<AnyHook>(({ packageInfo: { name } }) => {
       if (name === 'pkg2') throw new Error('oh no');
     });
 
-    await expect(() => callHook(mockHook, ['pkg1', 'pkg2', 'pkg3'], packageInfos, 1)).rejects.toThrow('oh no');
+    await expect(() =>
+      callHook('postbump', ['pkg1', 'pkg2', 'pkg3'], packageInfos, {
+        concurrency: 1,
+        hooks: { packages: { postbump: mockHook } },
+      })
+    ).rejects.toThrow('oh no');
     // failed on second call, does not continue
     expect(mockHook).toHaveBeenCalledTimes(2);
   });
 
   it('propagates async hook errors with concurrency=1', async () => {
-    const mockHook = jest.fn<AnyHook>(async (_, name) => {
+    const mockHook = jest.fn<AnyHook>(async ({ packageInfo: { name } }) => {
       if (name === 'pkg2') {
         await new Promise(resolve => setTimeout(resolve, 0));
         throw new Error('async oh no');
       }
     });
 
-    await expect(() => callHook(mockHook, ['pkg1', 'pkg2', 'pkg3'], packageInfos, 1)).rejects.toThrow('async oh no');
+    await expect(() =>
+      callHook('postbump', ['pkg1', 'pkg2', 'pkg3'], packageInfos, {
+        concurrency: 1,
+        hooks: { packages: { postbump: mockHook } },
+      })
+    ).rejects.toThrow('async oh no');
     expect(mockHook).toHaveBeenCalledTimes(2);
   });
 
   it('calls hook with concurrency > 1 in topological order', async () => {
     const mockHook = jest.fn<AnyHook>();
 
-    await callHook(mockHook, ['pkg1', 'pkg5', 'pkg4', 'pkg2', 'pkg3'], packageInfos, 2);
+    await callHook('postbump', ['pkg1', 'pkg5', 'pkg4', 'pkg2', 'pkg3'], packageInfos, {
+      concurrency: 2,
+      hooks: { packages: { postbump: mockHook } },
+    });
 
     expect(getHookCallNames(mockHook)).toEqual(['pkg5', 'pkg4', 'pkg3', 'pkg2', 'pkg1']);
   });
@@ -127,7 +163,10 @@ describe('callHook', () => {
   it('ignores nonexistent packages with concurrency > 1', async () => {
     const mockHook = jest.fn<AnyHook>();
 
-    await callHook(mockHook, ['pkg1', 'nonexistent', 'pkg2'], packageInfos, 3);
+    await callHook('postbump', ['pkg1', 'nonexistent', 'pkg2'], packageInfos, {
+      concurrency: 3,
+      hooks: { packages: { postbump: mockHook } },
+    });
 
     expect(getHookCallNames(mockHook)).toEqual(['pkg2', 'pkg1']);
   });
@@ -136,7 +175,7 @@ describe('callHook', () => {
     const callOrder: string[] = [];
     let currentConcurrency = 0;
     let maxConcurrency = 0;
-    const mockHook = jest.fn<AnyHook>(async (_, name) => {
+    const mockHook = jest.fn<AnyHook>(async ({ packageInfo: { name } }) => {
       callOrder.push(`start-${name}`);
       currentConcurrency++;
       maxConcurrency = Math.max(maxConcurrency, currentConcurrency);
@@ -145,7 +184,10 @@ describe('callHook', () => {
       callOrder.push(`end-${name}`);
     });
 
-    await callHook(mockHook, ['pkg1', 'pkg2', 'pkg3', 'pkg4', 'pkg5'], packageInfos, 3);
+    await callHook('postbump', ['pkg1', 'pkg2', 'pkg3', 'pkg4', 'pkg5'], packageInfos, {
+      concurrency: 3,
+      hooks: { packages: { postbump: mockHook } },
+    });
 
     expect(maxConcurrency).toBeLessThanOrEqual(3);
 
@@ -159,20 +201,25 @@ describe('callHook', () => {
 
   // this shouldn't be any different sync/async, but just in case...
   it('propagates sync hook errors with concurrency > 1', async () => {
-    const mockHook = jest.fn<AnyHook>((_, name) => {
+    const mockHook = jest.fn<AnyHook>(({ packageInfo: { name } }) => {
       if (name === 'pkg2') {
         throw new Error('oh no');
       }
     });
 
     // this will be in topological order so pkg2 is the third call
-    await expect(() => callHook(mockHook, ['pkg1', 'pkg2', 'pkg3', 'pkg4'], packageInfos, 2)).rejects.toThrow('oh no');
+    await expect(() =>
+      callHook('postbump', ['pkg1', 'pkg2', 'pkg3', 'pkg4'], packageInfos, {
+        concurrency: 2,
+        hooks: { packages: { postbump: mockHook } },
+      })
+    ).rejects.toThrow('oh no');
     // stops as soon as error is encountered
     expect(mockHook).toHaveBeenCalledTimes(3);
   });
 
   it('propagates async hook errors with concurrency > 1', async () => {
-    const mockHook = jest.fn<AnyHook>(async (_, name) => {
+    const mockHook = jest.fn<AnyHook>(async ({ packageInfo: { name } }) => {
       if (name === 'pkg2') {
         await new Promise(resolve => setTimeout(resolve, 0));
         throw new Error('oh no');
@@ -180,7 +227,12 @@ describe('callHook', () => {
     });
 
     // this will be in topological order so pkg2 is the third call
-    await expect(() => callHook(mockHook, ['pkg1', 'pkg2', 'pkg3', 'pkg4'], packageInfos, 2)).rejects.toThrow('oh no');
+    await expect(() =>
+      callHook('postbump', ['pkg1', 'pkg2', 'pkg3', 'pkg4'], packageInfos, {
+        concurrency: 2,
+        hooks: { packages: { postbump: mockHook } },
+      })
+    ).rejects.toThrow('oh no');
     // stops as soon as error is encountered
     expect(mockHook).toHaveBeenCalledTimes(3);
   });

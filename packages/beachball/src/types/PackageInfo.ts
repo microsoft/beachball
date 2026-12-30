@@ -41,6 +41,10 @@ export interface PackageJson {
   publishConfig?: PublishConfig;
 }
 
+/**
+ * Subset of package.json properties relevant for beachball, plus the path.
+ * (Unlike the version returned by `workspace-tools`, it does NOT store all package.json properties.)
+ */
 export interface PackageInfo {
   name: string;
   packageJsonPath: string;

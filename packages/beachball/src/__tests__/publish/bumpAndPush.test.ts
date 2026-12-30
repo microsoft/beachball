@@ -13,6 +13,7 @@ import { defaultRemoteBranchName } from '../../__fixtures__/gitDefaults';
 import { getParsedOptions } from '../../options/getOptions';
 import { BeachballError } from '../../types/BeachballError';
 import type { BeachballOptions } from '../../types/BeachballOptions';
+import type { RepoHooksOptions } from '../../types/HooksOptions';
 
 jest.mock('execa');
 jest.mock('workspace-tools');
@@ -226,11 +227,14 @@ describe('bumpAndPush', () => {
 
   it('calls precommit hook before merge steps', async () => {
     // eslint-disable-next-line @typescript-eslint/require-await
-    const precommit = jest.fn<(cwd: string) => Promise<void>>(async () => console.log('hello from hook'));
-    await callBumpAndPush({ hooks: { precommit } });
+    const deprecatedPrecommit = jest.fn<(cwd: string) => Promise<void>>(async () => console.log('hello from hook'));
+    const precommit = jest.fn<NonNullable<RepoHooksOptions['precommit']>>();
+    await callBumpAndPush({ hooks: { precommit: deprecatedPrecommit, repo: { precommit } } });
 
+    expect(deprecatedPrecommit).toHaveBeenCalledTimes(1);
+    expect(deprecatedPrecommit).toHaveBeenCalledWith(fakeRoot);
     expect(precommit).toHaveBeenCalledTimes(1);
-    expect(precommit).toHaveBeenCalledWith(fakeRoot);
+    expect(precommit).toHaveBeenCalledWith({ root: fakeRoot });
 
     // Should be called right before series of merge steps
     expect(logs.getMockLines('log')).toContain('hello from hook\n\nMerging publish_');

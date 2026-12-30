@@ -18,6 +18,7 @@ import type { CommandContext } from '../types/CommandContext';
 import type { BumpInfo } from '../types/BumpInfo';
 import { deepFreeze } from '../__fixtures__/object';
 import { catalogsToYaml, type Catalogs } from 'workspace-tools';
+import type { RepoHooksOptions } from '../types/HooksOptions';
 
 //
 // These tests use git repos and are slow, so besides a few basic scenarios, this file should
@@ -566,6 +567,12 @@ describe('bump command', () => {
           const jsonPath = path.join(packagePath, 'package.json');
           expect(readJson<PackageJson>(jsonPath).version).toBe('1.1.0');
         }),
+        repo: {
+          prebump: jest.fn<NonNullable<RepoHooksOptions['prebump']>>(async ({ root, packageInfos, packageNames }) => {
+            expect(root).toBe(repo!.rootPath);
+            expect(packageInfos['pkg-1'].version).toBe('1.1.0');
+          }),
+        },
       },
     });
 
@@ -575,7 +582,9 @@ describe('bump command', () => {
     // Skip validate for this test
     await bump(options, createCommandContext(parsedOptions));
 
+    // eslint-disable-next-line etc/no-deprecated -- verifies legacy hook compatibility
     expect(options.hooks?.prebump).toHaveBeenCalled();
+    // eslint-disable-next-line etc/no-deprecated -- verifies legacy hook compatibility
     expect(options.hooks?.postbump).toHaveBeenCalled();
   });
 });

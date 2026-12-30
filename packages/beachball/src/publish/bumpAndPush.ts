@@ -102,7 +102,14 @@ async function mergePublishBranch(
   publishBranch: string,
   options: Pick<BeachballOptions, 'branch' | 'hooks' | 'message' | 'path'>
 ): Promise<boolean> {
-  await options.hooks?.precommit?.(options.path);
+  if (options.hooks?.repo?.precommit) {
+    await options.hooks.repo.precommit({ root: options.path });
+  }
+  // eslint-disable-next-line etc/no-deprecated
+  if (options.hooks?.precommit) {
+    // eslint-disable-next-line etc/no-deprecated -- legacy hooks remain supported during migration
+    await options.hooks?.precommit?.(options.path);
+  }
 
   console.log(`\nMerging ${publishBranch} into ${options.branch}...`);
   const mergeSteps = [

@@ -16,6 +16,7 @@ import { getParsedOptions } from '../options/getOptions';
 import { readJson } from '../object/readJson';
 import { createCommandContext } from '../monorepo/createCommandContext';
 import type { RepoOptions } from '../types/BeachballOptions';
+import type { RepoHooksOptions } from '../types/HooksOptions';
 
 describe('publish command (git)', () => {
   let repositoryFactory: RepositoryFactory | undefined;
@@ -108,6 +109,13 @@ describe('publish command (git)', () => {
           const filePath = path.join(cwd, 'foo.txt');
           await fsPromises.writeFile(filePath, 'foo');
         }),
+        repo: {
+          precommit: jest.fn<NonNullable<RepoHooksOptions['precommit']>>(async ({ root }) => {
+            expect(root).toBe(repo!.rootPath);
+            const filePath = path.join(root, 'bar.txt');
+            await fsPromises.writeFile(filePath, 'bar');
+          }),
+        },
       },
     });
 
@@ -117,15 +125,20 @@ describe('publish command (git)', () => {
     await publish(options, createCommandContext(parsedOptions));
 
     // precommit was called (once for whole repo, not per package)
+    expect(options.hooks?.repo?.precommit).toHaveBeenCalledTimes(1);
+    // eslint-disable-next-line etc/no-deprecated
     expect(options.hooks?.precommit).toHaveBeenCalledTimes(1);
     // but changes from publish process were reverted locally
-    const txtPath = repo.pathTo('foo.txt');
-    expect(fs.existsSync(txtPath)).toBe(false);
+    const fooPath = repo.pathTo('foo.txt');
+    expect(fs.existsSync(fooPath)).toBe(false);
+    const barPath = repo.pathTo('bar.txt');
+    expect(fs.existsSync(barPath)).toBe(false);
 
     repo.checkout(defaultBranchName);
     repo.pull();
 
     // changes from publish process were committed
-    expect(fs.existsSync(txtPath)).toBe(true);
+    expect(fs.existsSync(fooPath)).toBe(true);
+    expect(fs.existsSync(barPath)).toBe(true);
   });
 });

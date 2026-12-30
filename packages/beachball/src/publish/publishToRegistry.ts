@@ -1,4 +1,5 @@
 import { getCatalogs } from 'workspace-tools';
+import { callHook } from '../bump/callHook';
 import { performBump } from '../bump/performBump';
 import type { PublishBumpInfo } from '../types/BumpInfo';
 import type { BeachballOptions } from '../types/BeachballOptions';
@@ -8,7 +9,6 @@ import { displayManualRecovery } from './displayManualRecovery';
 import { validatePackageDependencies } from './validatePackageDependencies';
 import { performPublishOverrides } from './performPublishOverrides';
 import { getPackagesToPublish } from './getPackagesToPublish';
-import { callHook } from '../bump/callHook';
 import { getPackageGraph } from '../monorepo/getPackageGraph';
 import type { PackageInfo } from '../types/PackageInfo';
 import { packPackage } from '../packageManager/packPackage';
@@ -74,7 +74,12 @@ export async function publishToRegistry(bumpInfo: PublishBumpInfo, options: Beac
   performPublishOverrides(packagesToPublish, bumpInfo.packageInfos, catalogs);
 
   // if there is a prepublish hook perform a prepublish pass, calling the routine on each package
-  await callHook(options.hooks?.prepublish, packagesToPublish, bumpInfo.packageInfos, options.concurrency);
+  await options.hooks?.repo?.prepublish?.({
+    root: options.path,
+    packageInfos: bumpInfo.packageInfos,
+    affectedPackages: packagesToPublish,
+  });
+  await callHook('prepublish', packagesToPublish, bumpInfo.packageInfos, options);
 
   // finally pass through doing the actual npm publish command
   const succeededPackages = new Set<string>();
@@ -136,5 +141,10 @@ export async function publishToRegistry(bumpInfo: PublishBumpInfo, options: Beac
   }
 
   // if there is a postpublish hook perform a postpublish pass, calling the routine on each package
-  await callHook(options.hooks?.postpublish, packagesToPublish, bumpInfo.packageInfos, options.concurrency);
+  await callHook('postpublish', packagesToPublish, bumpInfo.packageInfos, options);
+  await options.hooks?.repo?.postpublish?.({
+    root: options.path,
+    packageInfos: bumpInfo.packageInfos,
+    affectedPackages: packagesToPublish,
+  });
 }

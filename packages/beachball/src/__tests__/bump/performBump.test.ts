@@ -13,6 +13,7 @@ import { initMockLogs } from '../../__fixtures__/mockLogs';
 import { updateLockFile as _updateLockFile } from '../../bump/updateLockFile';
 import { writeJson as _writeJson, writeJson } from '../../object/writeJson';
 import { writeChangelog as mockWriteChangelog } from '../../changelog/writeChangelog';
+import type { PackageHooksOptions, RepoHooksOptions } from '../../types/HooksOptions';
 
 jest.mock('fs');
 jest.mock('../../object/writeJson');
@@ -224,6 +225,42 @@ describe('performBump', () => {
     expect(getHookCalls(hook)).toEqual([
       [expect.stringMatching(/pkg2$/), 'pkg2', '2.0.0'],
       [expect.stringMatching(/pkg3$/), 'pkg3', '1.0.0'],
+    ]);
+  });
+
+  it('calls repo and package bump hooks in lifecycle order with object parameters', async () => {
+    const calls: string[] = [];
+    const repoPrebump = jest.fn<NonNullable<RepoHooksOptions['prebump']>>(() => {
+      calls.push('repo.prebump');
+    });
+    const packagePrebump = jest.fn<NonNullable<PackageHooksOptions['prebump']>>(context => {
+      calls.push(`packages.prebump:${context.packageInfo.name}`);
+    });
+    const packagePostbump = jest.fn<NonNullable<PackageHooksOptions['postbump']>>(context => {
+      calls.push(`packages.postbump:${context.packageInfo.name}`);
+    });
+    const repoPostbump = jest.fn<NonNullable<RepoHooksOptions['postbump']>>(() => {
+      calls.push('repo.postbump');
+    });
+
+    await performBumpWrapper({
+      packageInfos: { pkg1: {}, pkg2: {}, pkg3: {} },
+      modifiedPackages: new Set(['pkg2', 'pkg3']),
+      repoOptions: {
+        hooks: {
+          packages: { prebump: packagePrebump, postbump: packagePostbump },
+          repo: { prebump: repoPrebump, postbump: repoPostbump },
+        },
+      },
+    });
+
+    expect(calls).toEqual([
+      'repo.prebump',
+      'packages.prebump:pkg2',
+      'packages.prebump:pkg3',
+      'packages.postbump:pkg2',
+      'packages.postbump:pkg3',
+      'repo.postbump',
     ]);
   });
 

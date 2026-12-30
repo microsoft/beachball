@@ -2,7 +2,9 @@ import type { AuthType } from './Auth';
 import type { ChangeInfo, ChangeInfoMultiple, ChangeType } from './ChangeInfo';
 import type { ChangeFilePromptOptions } from './ChangeFilePrompt';
 import type { ChangelogOptions } from './ChangelogOptions';
-import type { PackageInfos } from './PackageInfo';
+import type { HooksOptions } from './HooksOptions';
+
+export type { HooksOptions };
 
 // TODO: this shouldn't include PackageOptions
 export type BeachballOptions = CliOptions & RepoOptions & PackageOptions;
@@ -189,7 +191,7 @@ export interface RepoOptions {
    * @default true
    */
   gitTags: boolean;
-  /** Custom pre/post publish actions */
+  /** Custom pre/post actions */
   hooks?: HooksOptions;
   /**
    * Ignore changes in these files (minimatch patterns; negations not supported).
@@ -331,75 +333,6 @@ export interface VersionGroupOptions {
    * (If a package is in a group, it can't specify its own `disallowedChangeTypes`.)
    */
   disallowedChangeTypes: ChangeType[] | null;
-}
-
-export interface HooksOptions {
-  /**
-   * Runs for each package after version bumps have been processed and committed to git, but before the actual
-   * publish command.
-   *
-   * This allows for file modifications which will be reflected in the published package but not be reflected in the
-   * repository.
-   *
-   * @param packagePath The path to the package directory
-   * @param name The name of the package as defined in package.json
-   * @param version The post-bump version of the package to be published
-   * @param packageInfos Metadata about other packages processed by Beachball after bumping. Readonly.
-   */
-  prepublish?: (
-    packagePath: string,
-    name: string,
-    version: string,
-    packageInfos: Readonly<PackageInfos>
-  ) => void | Promise<void>;
-
-  /**
-   * Runs for each package after the publish command.
-   * Any file changes made in this step will **not** be committed automatically.
-   *
-   * @param packagePath The path to the package directory
-   * @param name The name of the package as defined in package.json
-   * @param version The post-bump version of the package to be published
-   * @param packageInfos Metadata about other packages processed by Beachball after bumping. Readonly.
-   */
-  postpublish?: (
-    packagePath: string,
-    name: string,
-    version: string,
-    packageInfos: Readonly<PackageInfos>
-  ) => void | Promise<void>;
-
-  /**
-   * Runs for each package, before writing changelog and package.json updates
-   * to the filesystem. May be called multiple times during publish.
-   *
-   * @param packagePath The path to the package directory
-   * @param name The name of the package as defined in package.json
-   * @param version The pre-bump version of the package to be published
-   */
-  prebump?: (packagePath: string, name: string, version: string) => void | Promise<void>;
-
-  /**
-   * Runs for each package, after writing changelog and package.json updates
-   * to the filesystem. May be called multiple times during publish.
-   *
-   * @param packagePath The path to the package directory
-   * @param name The name of the package as defined in package.json
-   * @param version The post-bump version of the package to be published
-   * @param packageInfos Metadata about other packages processed by Beachball after bumping. Readonly.
-   */
-  postbump?: (
-    packagePath: string,
-    name: string,
-    version: string,
-    packageInfos: Readonly<PackageInfos>
-  ) => void | Promise<void>;
-
-  /**
-   * Runs once after all bumps to all packages before committing changes
-   * @param cwd The monorepo root path
-   */
-  precommit?: (cwd: string) => void | Promise<void>;
 }
 
 export interface TransformOptions {

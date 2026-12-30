@@ -16,8 +16,8 @@ import { updateLockFile } from './updateLockFile';
 export async function performBump(bumpInfo: Readonly<BumpInfo>, options: BeachballOptions): Promise<void> {
   const { modifiedPackages, packageInfos, changeFileChangeInfos } = bumpInfo;
 
-  // TODO: this uses the wrong version https://github.com/microsoft/beachball/issues/1116
-  await callHook(options.hooks?.prebump, modifiedPackages, packageInfos, options.concurrency);
+  await options.hooks?.repo?.prebump?.({ root: options.path, affectedPackages: [...modifiedPackages] });
+  await callHook('prebump', modifiedPackages, packageInfos, options);
 
   updatePackageJsons(modifiedPackages, packageInfos);
   await updateLockFile(options);
@@ -30,5 +30,6 @@ export async function performBump(bumpInfo: Readonly<BumpInfo>, options: Beachba
   // Unlink changelogs
   unlinkChangeFiles(changeFileChangeInfos, options);
 
-  await callHook(options.hooks?.postbump, modifiedPackages, packageInfos, options.concurrency);
+  await callHook('postbump', modifiedPackages, packageInfos, options);
+  await options.hooks?.repo?.postbump?.({ root: options.path, packageInfos, affectedPackages: [...modifiedPackages] });
 }

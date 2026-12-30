@@ -89,7 +89,7 @@ For the latest full list of supported options, see `RepoOptions` [in this file](
 | `gitTags` | `boolean` | `true` | repo, package | Whether to create git tags for published packages (eg: `foo_v1.0.1`) |
 | `groups` | [`VersionGroupOptions[]`][3] | | repo | Bump these packages together ([see details][3]) |
 | `groupChanges` | `boolean` | `false` | repo | Write multiple changes to a single change file |
-| `hooks` | [`HooksOptions`][4] | | repo | Hooks for custom pre/post publish actions |
+| `hooks` | [`HooksOptions`][4] | | repo | Hook functions for custom pre/post actions, at package or repo level: prebump, postbump, prepublish, postpublish, and precommit. |
 | `ignorePatterns` | `string[]` | | repo | Ignore changes in files matching these glob patterns ([see notes][6]) |
 | `npmReadConcurrency` | number | 5 | repo | Maximum concurrency for fetching package versions from the registry (see `concurrency` for write operations) |
 | `package` | `string` | | repo | Specifies which package the command relates to (overrides change detection based on `git diff`) |
@@ -107,7 +107,7 @@ For the latest full list of supported options, see `RepoOptions` [in this file](
 [1]: https://github.com/microsoft/beachball/blob/v2/packages/beachball/src/types/ChangeFilePrompt.ts
 [2]: https://github.com/microsoft/beachball/blob/v2/packages/beachball/src/types/ChangelogOptions.ts
 [3]: ../concepts/groups#version-groups
-[4]: https://github.com/microsoft/beachball/blob/v2/packages/beachball/src/types/BeachballOptions.ts
+[4]: https://github.com/microsoft/beachball/blob/v2/packages/beachball/src/types/HooksOptions.ts
 [5]: #specifying-the-target-branch-and-remote
 [6]: #glob-matching
 

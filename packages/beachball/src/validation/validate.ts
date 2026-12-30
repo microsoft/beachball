@@ -21,6 +21,7 @@ import type { ChangeCommandContext, CommandContext } from '../types/CommandConte
 import { getScopedPackages } from '../monorepo/getScopedPackages';
 import { getChangedPackages } from '../changefile/getChangedPackages';
 import type { PackageGroups } from '../types/PackageInfo';
+import { isValidHooksOptions } from './isValidHooksOptions';
 
 export type ValidateOptions = {
   /**
@@ -145,6 +146,9 @@ export function validate(
   }
 
   if (options.groups && !isValidGroupedPackageOptions(originalPackageInfos, packageGroups)) {
+    hasError = true; // the helper logs this
+  }
+  if (options.hooks && !isValidHooksOptions(options.hooks)) {
     hasError = true; // the helper logs this
   }
 
