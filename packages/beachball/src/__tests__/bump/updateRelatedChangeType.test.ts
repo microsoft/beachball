@@ -9,72 +9,78 @@ import type { PackageGroups } from '../../types/PackageInfo';
 type RelatedChangeTypeParams = Omit<Parameters<typeof updateRelatedChangeType>[0], 'change'>;
 
 describe('updateRelatedChangeType', () => {
+  function getChange(change: Pick<ChangeInfo, 'packageName' | 'type' | 'dependentChangeType'>): ChangeFileInfo {
+    return {
+      ...change,
+      comment: 'test comment',
+      commit: '0xdeadbeef',
+      email: 'test@dev.com',
+    };
+  }
+
   /**
-   * Call `updateRelatedChangeType` once for each of `changes`.
+   * Call `updateRelatedChangeType` for `change`.
    * Returns the updated bump info.
    */
-  function callUpdateRelatedChangeType(
-    options: Partial<Pick<BeachballOptions, 'bumpDeps'>> & {
-      changes: Array<Pick<ChangeInfo, 'packageName' | 'type' | 'dependentChangeType'>>;
-      /**
-       * All the packages used in this fixture, including any per-package beachball options.
-       * Must include any dependencies (all versions are 1.0.0).
-       */
-      packages: PartialPackageInfos;
-      /** Repo disallowed change types */
-      options?: Pick<BeachballOptions, 'disallowedChangeTypes'>;
-      /**
-       * Initial calculated change types before updates. This is **required** if `packageGroups`
-       * is specified (since the initial calculation is complex) but otherwise a default can be
-       * calculated from `changes`.
-       */
-      calculatedChangeTypes?: { [packageName: string]: ChangeType };
-      packageGroups?: PackageGroups;
-    }
-  ) {
-    const { packages, packageGroups, bumpDeps = true } = options;
+  function callUpdateRelatedChangeType(options: {
+    change: Pick<ChangeInfo, 'packageName' | 'type' | 'dependentChangeType'>;
+    /**
+     * All the packages used in this fixture, including any per-package beachball options.
+     * Must include any dependencies (all versions are 1.0.0).
+     */
+    packages: PartialPackageInfos;
+    /** Repo disallowed change types */
+    options?: Pick<BeachballOptions, 'disallowedChangeTypes'>;
+    /**
+     * Initial calculated change types before updates. This is **required** if `packageGroups`
+     * is specified (since the initial calculation is complex) but otherwise a default can be
+     * calculated from `change`.
+     */
+    calculatedChangeTypes?: { [packageName: string]: ChangeType };
+    packageGroups?: PackageGroups;
+  }) {
+    const { packages, packageGroups } = options;
 
     if (packageGroups && !options.calculatedChangeTypes) {
       throw new Error('calculatedChangeTypes must be specified if packageGroups is used');
     }
 
-    const changes: ChangeFileInfo[] = options.changes.map(change => ({
-      ...change,
-      comment: 'test comment',
-      commit: '0xdeadbeef',
-      email: 'test@dev.com',
-    }));
+    const change = getChange(options.change);
 
     const packageInfos = makePackageInfos(packages);
+    const packageToGroup: Record<string, string> = {};
+    if (packageGroups) {
+      for (const [groupName, group] of Object.entries(packageGroups)) {
+        for (const packageName of group.packageNames) {
+          packageToGroup[packageName] = groupName;
+        }
+      }
+    }
 
     const params: RelatedChangeTypeParams = {
       bumpInfo: {
-        calculatedChangeTypes:
-          options.calculatedChangeTypes || Object.fromEntries(changes.map(change => [change.packageName, change.type])),
+        calculatedChangeTypes: options.calculatedChangeTypes || { [change.packageName]: change.type },
         packageInfos,
         packageGroups: packageGroups || {},
       },
       options: { disallowedChangeTypes: null, ...options.options },
       // Dependents are confusing to reason about directly (or specify in fixtures) since they're
       // backwards from dependencies, so just reuse the actual helper that calculates them
-      dependents: bumpDeps
-        ? getDependentsForPackages({ packageInfos, scopedPackages: new Set(Object.keys(packageInfos)) })
-        : undefined,
+      dependents: getDependentsForPackages({ packageInfos, scopedPackages: new Set(Object.keys(packageInfos)) }),
+      packageToGroup,
     };
 
-    for (const change of changes) {
-      updateRelatedChangeType({ change, ...params });
-    }
+    updateRelatedChangeType({ change, ...params });
 
-    return params.bumpInfo;
+    return params;
   }
 
   it.each([
     { type: 'patch' as const, expected: { dep: 'patch', consumer: 'patch' } },
     { type: 'none' as const, expected: { dep: 'none' } },
   ])('defaults omitted dependentChangeType for a $type change', ({ type, expected }) => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type },
       packages: {
         dep: {},
         consumer: { dependencies: { dep: '1.0.0' } },
@@ -85,8 +91,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('should bump dependent packages according to the dependentChangeTypes', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'foo', type: 'patch', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'foo', type: 'patch', dependentChangeType: 'minor' },
       packages: {
         bar: { dependencies: { foo: '1.0.0' } },
         foo: {},
@@ -99,27 +105,14 @@ describe('updateRelatedChangeType', () => {
     });
   });
 
-  it('does not bump dependents with bumpDeps: false', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      bumpDeps: false,
-      changes: [{ packageName: 'foo', type: 'patch', dependentChangeType: 'minor' }],
-      packages: {
-        bar: { dependencies: { foo: '1.0.0' } },
-        foo: {},
-      },
-    });
-
-    expect(bumpInfo.calculatedChangeTypes).toEqual({ foo: 'patch' });
-  });
-
   it("respects bumped dependent package's own change type if higher than dependentChangeType", () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [
-        // bar depends on foo, so it would be bumped with patch from there,
-        // but its own change type major takes precedence
-        { packageName: 'bar', type: 'major', dependentChangeType: 'minor' },
-        { packageName: 'foo', type: 'patch', dependentChangeType: 'patch' },
-      ],
+    // bar depends on foo, so it would be bumped with patch from there,
+    // but its own change type major takes precedence
+    const barChange = { packageName: 'bar', type: 'major', dependentChangeType: 'minor' } as const;
+    const fooChange = { packageName: 'foo', type: 'patch', dependentChangeType: 'minor' } as const;
+    const params = callUpdateRelatedChangeType({
+      change: barChange,
+      calculatedChangeTypes: { foo: 'patch', bar: 'major' },
       packages: {
         app: { dependencies: { bar: '1.0.0' } },
         bar: { dependencies: { foo: '1.0.0' } },
@@ -127,21 +120,21 @@ describe('updateRelatedChangeType', () => {
       },
     });
 
-    expect(bumpInfo.calculatedChangeTypes).toEqual({
-      foo: 'patch',
-      bar: 'major',
-      app: 'minor',
-    });
+    // after bump for bar
+    expect(params.bumpInfo.calculatedChangeTypes).toEqual({ foo: 'patch', bar: 'major', app: 'minor' });
+
+    updateRelatedChangeType({ ...params, change: getChange(fooChange) });
+    // after bump for foo, bar is not downgraded
+    expect(params.bumpInfo.calculatedChangeTypes).toEqual({ foo: 'patch', bar: 'major', app: 'minor' });
   });
 
-  it('should bump dependent packages according to the bumpInfo.dependentChangeTypes and dependentChangeInfos must stay up to date', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [
-        // Initially bump foo dependents as patch, then bump them again as minor
-        { packageName: 'foo', type: 'patch', dependentChangeType: 'patch' },
-        { packageName: 'foo', type: 'patch', dependentChangeType: 'minor' },
-      ],
-      // Suppose there was some other change file for baz that was already procesessed
+  it('should bump dependent packages according to the change.dependentChangeType and respect updates', () => {
+    // Initially bump foo dependents as patch, then bump them again as minor
+    const fooPatch = { packageName: 'foo', type: 'patch', dependentChangeType: 'patch' } as const;
+    const fooMinor = { packageName: 'foo', type: 'patch', dependentChangeType: 'minor' } as const;
+    const params = callUpdateRelatedChangeType({
+      change: fooPatch,
+      // Suppose there was some other change file for baz that was already processed
       calculatedChangeTypes: { foo: 'patch', baz: 'minor' },
       packages: {
         app: { dependencies: { bar: '1.0.0' } },
@@ -151,45 +144,43 @@ describe('updateRelatedChangeType', () => {
       },
     });
 
-    expect(bumpInfo.calculatedChangeTypes).toEqual({
-      foo: 'patch',
-      baz: 'minor',
-      bar: 'minor',
-      app: 'minor', // this propagates all the way up from foo
-    });
+    // The change propagates from foo -> bar -> app
+    expect(params.bumpInfo.calculatedChangeTypes).toEqual({ foo: 'patch', baz: 'minor', bar: 'patch', app: 'patch' });
+
+    // Bump again with dependentChangeType: minor -> bar and app get minor
+    updateRelatedChangeType({ ...params, change: getChange(fooMinor) });
+    expect(params.bumpInfo.calculatedChangeTypes).toEqual({ foo: 'patch', baz: 'minor', bar: 'minor', app: 'minor' });
   });
 
-  it('should bump dependent packages according to the bumpInfo.dependentChangeTypes and roll-up multiple change infos', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [
-        { packageName: 'foo', type: 'patch', dependentChangeType: 'major' },
-        { packageName: 'foo', type: 'patch', dependentChangeType: 'minor' },
-      ],
+  it('bumps all grouped packages, if a dependency was bumped and group was not previously bumped', () => {
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'minor' },
+      calculatedChangeTypes: { dep: 'major' },
       packages: {
-        app: { dependencies: { bar: '1.0.0', baz: '2.0.0' } },
-        bar: { dependencies: { foo: '1.0.0', baz: '2.0.0' } },
-        baz: {},
-        foo: {},
+        foo: { dependencies: { dep: '1.0.0' } },
+        bar: {},
+        dep: {},
       },
+      packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: null } },
     });
 
     expect(bumpInfo.calculatedChangeTypes).toEqual({
-      foo: 'patch',
-      bar: 'major',
-      app: 'major',
+      dep: 'major',
+      foo: 'minor',
+      bar: 'minor',
     });
   });
 
   // bumpInPlace sets calculatedChangeTypes for all packages in a group to the same type.
   // So the meaningful thing to test is that a bump of a dependency *outside* the group
   // propagates in to bump the group.
-  it('bumps all grouped packages, if a dependency was bumped', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
+  it('bumps all grouped packages, if a dependency was bumped and group had lower bump type', () => {
+    const { bumpInfo } = callUpdateRelatedChangeType({
       packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: null } },
       // Suppose there was some additional change file that already patch bumped the group packages
       calculatedChangeTypes: { foo: 'patch', bar: 'patch', dep: 'major' },
       // Bumping this dep of the group should bump the group
-      changes: [{ packageName: 'dep', type: 'major', dependentChangeType: 'minor' }],
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'minor' },
       packages: {
         foo: { dependencies: { dep: '1.0.0' } },
         bar: {},
@@ -206,7 +197,7 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('should bump dependent package, if a dependency was in a group', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
+    const { bumpInfo } = callUpdateRelatedChangeType({
       packages: {
         foo: {},
         bar: { dependencies: { dep: '1.0.0' } },
@@ -215,7 +206,7 @@ describe('updateRelatedChangeType', () => {
       },
       packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: null } },
       calculatedChangeTypes: { dep: 'patch' },
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
+      change: { packageName: 'dep', type: 'patch', dependentChangeType: 'minor' },
     });
 
     expect(bumpInfo.calculatedChangeTypes).toEqual({
@@ -227,7 +218,9 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('should propagate dependent change type across group', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
+    const mergeStylesChange = { packageName: 'mergeStyles', type: 'patch', dependentChangeType: 'minor' } as const;
+    const datetimeUtilsChange = { packageName: 'datetimeUtils', type: 'patch', dependentChangeType: 'patch' } as const;
+    const params = callUpdateRelatedChangeType({
       packages: {
         styling: { dependencies: { mergeStyles: '1.0.0' } },
         utils: {},
@@ -238,14 +231,22 @@ describe('updateRelatedChangeType', () => {
         datetimeUtils: {},
       },
       packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: null } },
-      changes: [
-        { packageName: 'mergeStyles', type: 'patch', dependentChangeType: 'minor' },
-        { packageName: 'datetimeUtils', type: 'patch', dependentChangeType: 'patch' },
-      ],
+      change: mergeStylesChange,
       calculatedChangeTypes: { mergeStyles: 'patch', datetimeUtils: 'patch' },
     });
 
-    expect(bumpInfo.calculatedChangeTypes).toEqual({
+    expect(params.bumpInfo.calculatedChangeTypes).toEqual({
+      foo: 'minor',
+      bar: 'minor',
+      datetime: 'minor',
+      styling: 'minor',
+      mergeStyles: 'patch',
+      datetimeUtils: 'patch',
+    });
+
+    // bump again with dependentChangeType patch -> stays as higher type minor
+    updateRelatedChangeType({ ...params, change: getChange(datetimeUtilsChange) });
+    expect(params.bumpInfo.calculatedChangeTypes).toEqual({
       foo: 'minor',
       bar: 'minor',
       datetime: 'minor',
@@ -256,8 +257,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('respects repo disallowed change type', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'bar', type: 'major', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'bar', type: 'major', dependentChangeType: 'minor' },
       packages: {
         bar: {},
         foo: { dependencies: { bar: '1.0.0' } },
@@ -272,8 +273,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('respects package disallowed change type', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'bar', type: 'major', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'bar', type: 'major', dependentChangeType: 'minor' },
       packages: {
         bar: {},
         foo: {
@@ -290,8 +291,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('keeps prerelease dependent fallback in the prerelease lane', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'premajor', dependentChangeType: 'premajor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'premajor', dependentChangeType: 'premajor' },
       packages: {
         dep: {},
         consumer: {
@@ -307,29 +308,55 @@ describe('updateRelatedChangeType', () => {
     });
   });
 
-  // currently fails
-  // it('respects disallowed change type from group', () => {
-  //   const bumpInfo = callUpdateRelatedChangeType({
-  //     changes: [{ packageName: 'dep', type: 'major', dependentChangeType: 'minor' }],
-  //     calculatedChangeTypes: { dep: 'major' },
-  //     packages: {
-  //       foo: { dependencies: { dep: '1.0.0' } },
-  //       bar: {},
-  //       dep: {},
-  //     },
-  //     packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: ['major', 'minor'] } },
-  //   });
-  //
-  //   expect(bumpInfo.calculatedChangeTypes).toEqual({
-  //     dep: 'major',
-  //     foo: 'preminor',
-  //     bar: 'preminor',
-  //   });
-  // });
+  it('respects disallowed change type from group', () => {
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'minor' },
+      calculatedChangeTypes: { dep: 'major' },
+      packages: {
+        foo: { dependencies: { dep: '1.0.0' } },
+        bar: {},
+        dep: {},
+      },
+      packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: ['major', 'minor'] } },
+    });
+
+    expect(bumpInfo.calculatedChangeTypes).toEqual({
+      dep: 'major',
+      foo: 'patch',
+      bar: 'patch',
+    });
+  });
+
+  it.each<{ dependentChangeType: ChangeType; groupChangeType: ChangeType }>([
+    { dependentChangeType: 'minor', groupChangeType: 'patch' },
+    { dependentChangeType: 'premajor', groupChangeType: 'preminor' },
+  ])(
+    'propagates original dependentChangeType $dependentChangeType past a group with disallowed $dependentChangeType',
+    ({ dependentChangeType, groupChangeType }) => {
+      const { bumpInfo } = callUpdateRelatedChangeType({
+        change: { packageName: 'dep', type: 'major', dependentChangeType },
+        calculatedChangeTypes: { dep: 'major' },
+        packages: {
+          dep: {},
+          foo: { dependencies: { dep: '1.0.0' } },
+          bar: {},
+          app: { dependencies: { bar: '1.0.0' } },
+        },
+        packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: [dependentChangeType] } },
+      });
+
+      expect(bumpInfo.calculatedChangeTypes).toEqual({
+        dep: 'major',
+        foo: groupChangeType,
+        bar: groupChangeType,
+        app: dependentChangeType,
+      });
+    }
+  );
 
   it('does not bump any dependents when dependentChangeType is none', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'major', dependentChangeType: 'none' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'none' },
       packages: {
         dep: {},
         a: { dependencies: { dep: '1.0.0' } },
@@ -343,8 +370,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('does not propagate when dependent already has a higher calculated change type', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'patch', dependentChangeType: 'minor' },
       calculatedChangeTypes: { dep: 'patch', foo: 'major' },
       packages: {
         dep: {},
@@ -361,39 +388,26 @@ describe('updateRelatedChangeType', () => {
     });
   });
 
-  it('bumps package with devDependency on the changed package', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
+  it('bumps package with devDependency or peerDependency on the changed package', () => {
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'minor', dependentChangeType: 'patch' },
       packages: {
         dep: {},
         consumer: { devDependencies: { dep: '1.0.0' } },
+        peerConsumer: { peerDependencies: { dep: '1.0.0' } },
       },
     });
 
     expect(bumpInfo.calculatedChangeTypes).toEqual({
-      dep: 'patch',
-      consumer: 'minor',
-    });
-  });
-
-  it('bumps package with peerDependency on the changed package', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
-      packages: {
-        dep: {},
-        consumer: { peerDependencies: { dep: '1.0.0' } },
-      },
-    });
-
-    expect(bumpInfo.calculatedChangeTypes).toEqual({
-      dep: 'patch',
-      consumer: 'minor',
+      dep: 'minor',
+      consumer: 'patch',
+      peerConsumer: 'patch',
     });
   });
 
   it('bumps converging dependent through diamond dependency graph', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'patch', dependentChangeType: 'minor' },
       packages: {
         dep: {},
         a: { dependencies: { dep: '1.0.0' } },
@@ -411,8 +425,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('propagates dependentChangeType through a deep chain', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'patch', dependentChangeType: 'minor' },
       packages: {
         dep: {},
         c1: { dependencies: { dep: '1.0.0' } },
@@ -432,8 +446,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('propagates original dependentChangeType past a package with disallowedChangeTypes', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'major', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'minor' },
       packages: {
         dep: {},
         a: {
@@ -455,8 +469,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('package disallowedChangeTypes null overrides repo disallowedChangeTypes', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'major', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'minor' },
       packages: {
         dep: {},
         foo: {
@@ -478,8 +492,8 @@ describe('updateRelatedChangeType', () => {
   });
 
   it('bumps second group when first group member depends on second group member', () => {
-    const bumpInfo = callUpdateRelatedChangeType({
-      changes: [{ packageName: 'dep', type: 'patch', dependentChangeType: 'minor' }],
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'patch', dependentChangeType: 'minor' },
       calculatedChangeTypes: { dep: 'patch' },
       packages: {
         dep: {},
@@ -502,4 +516,68 @@ describe('updateRelatedChangeType', () => {
       g2b: 'minor',
     });
   });
+
+  it('does not re-bump group members of the changed package via dependentChangeType', () => {
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'foo', type: 'patch', dependentChangeType: 'minor' },
+      calculatedChangeTypes: { foo: 'patch', bar: 'patch' },
+      packages: {
+        foo: {},
+        bar: {},
+        external: { dependencies: { foo: '1.0.0' } },
+      },
+      packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: null } },
+    });
+
+    // 'bar' stays at 'patch' — the startKey check skips group expansion for the initial package.
+    // 'external' gets 'minor' because it depends on 'foo'.
+    expect(bumpInfo.calculatedChangeTypes).toEqual({
+      foo: 'patch',
+      bar: 'patch',
+      external: 'minor',
+    });
+  });
+
+  it('keeps grouped dependents in the stable lane when major bumps are disallowed', () => {
+    const { bumpInfo } = callUpdateRelatedChangeType({
+      change: { packageName: 'dep', type: 'major', dependentChangeType: 'major' },
+      calculatedChangeTypes: { dep: 'major', foo: 'patch', bar: 'patch' },
+      packages: {
+        dep: {},
+        foo: { dependencies: { dep: '1.0.0' } },
+        bar: { dependencies: { dep: '1.0.0' } },
+      },
+      packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: ['major'] } },
+    });
+
+    expect(bumpInfo.calculatedChangeTypes).toEqual({
+      dep: 'major',
+      foo: 'minor',
+      bar: 'minor',
+    });
+  });
+
+  it.each<{ dependentChangeType: ChangeType; groupChangeType: ChangeType }>([
+    { dependentChangeType: 'minor', groupChangeType: 'patch' },
+    { dependentChangeType: 'premajor', groupChangeType: 'preminor' },
+  ])(
+    'keeps root and group consistent when $dependentChangeType falls back to $groupChangeType',
+    ({ dependentChangeType, groupChangeType }) => {
+      // Group expansion re-enqueues foo with the fallback type, giving it a different startKey.
+      const { bumpInfo } = callUpdateRelatedChangeType({
+        change: { packageName: 'foo', type: 'patch', dependentChangeType },
+        calculatedChangeTypes: { foo: 'patch', bar: 'patch' },
+        packages: {
+          foo: {},
+          bar: { dependencies: { foo: '1.0.0' } },
+        },
+        packageGroups: { grp: { packageNames: ['foo', 'bar'], disallowedChangeTypes: [dependentChangeType] } },
+      });
+
+      expect(bumpInfo.calculatedChangeTypes).toEqual({
+        foo: groupChangeType,
+        bar: groupChangeType,
+      });
+    }
+  );
 });
